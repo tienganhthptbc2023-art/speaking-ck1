@@ -1391,7 +1391,7 @@ function printSlips(className, acc) {
 const G = { on: false };
 function openGrader(o) {
   stopLive();
-  Object.assign(G, { on: true, scores: Array(8).fill(null), comment: '', audioUrls: {}, timers: { 1: { acc: 0 }, 2: { acc: 0 }, 3: { acc: 0 } }, prep: null }, o);
+  Object.assign(G, { on: true, scores: Array(8).fill(null), comment: '', audioUrls: {}, b64: {}, timers: { 1: { acc: 0 }, 2: { acc: 0 }, 3: { acc: 0 } }, prep: null }, o);
   if (o.attempt && o.attempt.scores) G.scores = o.attempt.scores.slice();
   if (o.attempt && o.attempt.comment) G.comment = o.attempt.comment;
 }
@@ -1416,7 +1416,8 @@ function graderHTML() {
       <span class="ptsum" id="ps${p}"></span><button class="btn sm ghost" data-act="allPart" data-p="${p}" data-v="0.25">Cả phần 0,25</button></div>
       <div class="gc">${content}${media}${rng.map(i => critHTML(i)).join('')}</div></div>`;
   };
-  return `${partBlock(1, [0, 1])}${partBlock(2, [2, 3, 4, 5])}${partBlock(3, [6, 7])}
+  const aiTop = G.mode === 'review' && G.attempt && G.attempt.has.some(Boolean) ? `<div class="row" style="margin-bottom:10px"><button class="btn pk" data-act="aiOne">🤖 AI chấm gợi ý</button><span class="small muted grow">AI nghe 3 phần ghi âm, chép lời và đề xuất điểm 8 ý.</span></div><div id="aibox">${aiBoxHTML(aiCache(G.attempt.id))}</div>` : '';
+  return `${aiTop}${partBlock(1, [0, 1])}${partBlock(2, [2, 3, 4, 5])}${partBlock(3, [6, 7])}
     <label class="f">Nhận xét (học sinh thấy khi công bố điểm)</label><textarea class="in" id="gcm" style="min-height:70px" placeholder="vd: Phát âm rõ, cần mở rộng ý ở Part 3.">${esc(G.comment)}</textarea>
     <div class="gbar"><div class="tot grow">Tổng: <span id="graw">0</span> → <b id="gtot">0</b> <span class="muted">/ 2,0</span> <div class="small muted" id="gleft"></div></div>
       ${G.mode === 'live' ? `<button class="btn sec" data-act="present">📺 Hiện thẻ cho HS</button>` : ''}
@@ -1452,6 +1453,7 @@ async function loadAudios() {
     try {
       const r = await call('getAudio', { fileId: a.audio[p - 1] });
       if (G.attempt !== a || G.attempt.id !== myId) return;
+      G.b64 = G.b64 || {}; G.b64[p] = r;
       G.audioUrls[p] = URL.createObjectURL(b64ToBlob(r.b64, r.mime));
       if (el()) el().outerHTML = audioHTML(p);
     } catch (e) { if (el()) el().innerHTML = `<span style="color:var(--bad)">Không tải được ghi âm: ${esc(e.message)}</span>`; }
@@ -1494,11 +1496,11 @@ function viewGrade() {
   if (!S.ov) return `<div class="empty">Đang tải…</div>`;
   const pick = `<div class="card"><div class="row"><select class="in grow" id="gsel" style="max-width:320px">${classOptions(S.gClass, true)}</select>
     <select class="in" id="gflt" style="width:auto">${[['todo', 'Chờ chấm'], ['done', 'Đã chấm'], ['all', 'Tất cả đã nộp']].map(([k, n]) => `<option value="${k}" ${S.gFilter === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
-    <button class="btn sec" data-act="reloadGrade">↻ Tải lại</button></div></div>`;
+    <button class="btn sec" data-act="reloadGrade">↻ Tải lại</button>${S.gClass ? `<button class="btn pk" data-act="aiBatch">🤖 AI chấm cả lớp</button>` : ''}</div></div>`;
   if (!S.gClass || !S.cls || S.cls.cls.id !== S.gClass) return pick + `<div class="card empty">Chọn lớp để xem các bài học sinh đã nộp.</div>`;
   const list = S.cls.students.filter(s => s.attempt && s.attempt.status !== 'doing' && (S.gFilter === 'all' || (S.gFilter === 'todo' ? s.attempt.status === 'submitted' : s.attempt.status === 'graded')));
   const left = `<div class="card" style="padding:12px"><div class="small muted" style="margin-bottom:8px">${list.length} bài</div><div class="slist">${list.map(s => { const [lb, cl] = statusOf(s.attempt);
-    return `<div class="sitem ${G.on && G.studentId === s.id ? 'on' : ''}" data-act="openReview" data-id="${s.id}"><span class="muted small" style="width:22px">${s.stt}</span><span class="nm">${esc(s.name)}</span>${s.attempt.total != null ? `<b>${vn(s.attempt.total)}</b>` : `<span class="badge ${cl}">${lb}</span>`}</div>`; }).join('') || '<div class="empty small">Không có bài nào.</div>'}</div></div>`;
+    return `<div class="sitem ${G.on && G.studentId === s.id ? 'on' : ''}" data-act="openReview" data-id="${s.id}"><span class="muted small" style="width:22px">${s.stt}</span><span class="nm">${esc(s.name)}</span>${aiCache(s.attempt.id) ? '<span title="AI đã chấm">🤖</span>' : ''}${s.attempt.total != null ? `<b>${vn(s.attempt.total)}</b>` : `<span class="badge ${cl}">${lb}</span>`}</div>`; }).join('') || '<div class="empty small">Không có bài nào.</div>'}</div></div>`;
   const right = G.on && G.mode === 'review' ? `<div class="card"><div class="row" style="margin-bottom:8px"><h3 class="grow" style="margin:0">${esc(G.studentName)}</h3><span class="badge">Thẻ ${G.card}</span>
       <span class="small muted">${G.attempt.mode === 'live' ? 'Chấm trực tiếp' : 'Nộp ' + fmtTime(G.attempt.submittedAt)}</span></div>
       <div class="small muted" style="margin-bottom:10px">${esc((cardFrom(G.grade, G.card, G.cardData) || {}).unit || '')}</div>${graderHTML()}</div>`
@@ -1510,6 +1512,146 @@ function openReview(id) {
   openGrader({ mode: 'review', attempt: s.attempt, studentId: s.id, studentName: s.name, grade: s.attempt.grade || S.cls.cls.grade, card: s.attempt.card, cardData: s.attempt.cardData });
   renderTeacher();
   if (innerWidth < 860) { const r = $('.split > .card:last-child'); r && r.scrollIntoView({ behavior: 'smooth' }); }
+}
+
+/* ================== CHẤM TỰ ĐỘNG BẰNG AI (Gemini, gọi thẳng từ trình duyệt giáo viên) ================== */
+const AI_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-2.5-flash', 'gemini-flash-latest'];
+const aiKey = () => { try { return localStorage.getItem('spk_ai_key') || ''; } catch (e) { return ''; } };
+const aiCache = id => { try { return JSON.parse(localStorage.getItem('spk_ai_' + id) || 'null'); } catch (e) { return null; } };
+const aiCacheSet = (id, v) => { try { localStorage.setItem('spk_ai_' + id, JSON.stringify(v)); } catch (e) { } };
+async function gemini(parts, opt = {}) {
+  const key = opt.key || aiKey();
+  if (!key) throw new Error('Chưa có khoá Gemini. Vào ⚙️ Cài đặt → "Chấm tự động bằng AI" để dán khoá (miễn phí).');
+  const saved = localStorage.getItem('spk_ai_model');
+  const list = [saved, ...AI_MODELS].filter((v, i, a) => v && a.indexOf(v) === i);
+  let last = '';
+  for (const m of list) {
+    for (let n = 0; n < 4; n++) {
+      if (AIB.stop) throw new Error('Đã dừng.');
+      let r;
+      try {
+        r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: Object.assign({ temperature: 0.2 }, opt.json === false ? {} : { responseMimeType: 'application/json' }) })
+        });
+      } catch (e) { throw new Error('Không kết nối được Gemini. Kiểm tra mạng rồi thử lại.'); }
+      const body = await r.text();
+      if (r.ok) {
+        let j; try { j = JSON.parse(body); } catch (e) { throw new Error('Gemini trả lời không hợp lệ.'); }
+        const cand = (j.candidates || [])[0] || {};
+        const txt = ((cand.content || {}).parts || []).map(p => p.text || '').join('');
+        if (!txt) throw new Error('Gemini không trả lời (' + ((j.promptFeedback || {}).blockReason || cand.finishReason || 'trống') + ').');
+        localStorage.setItem('spk_ai_model', m);
+        return txt;
+      }
+      last = r.status + ': ' + body.slice(0, 160);
+      if (r.status === 400 && /API[_ ]?key/i.test(body)) throw new Error('Khoá Gemini không đúng. Thầy cô kiểm tra lại khoá trong ⚙️ Cài đặt.');
+      if (r.status === 403) throw new Error('Khoá Gemini chưa được phép dùng (403). Tạo khoá mới tại aistudio.google.com/apikey.');
+      if (r.status === 429 || r.status >= 500) { if (opt.onWait) opt.onWait(r.status); await sleep(r.status === 429 ? 20000 * (n + 1) : 4000); continue; }
+      break; /* 404 hoặc lỗi khác: thử model tiếp theo */
+    }
+  }
+  throw new Error(/^429/.test(last) ? 'Gemini báo quá giới hạn miễn phí (429). Đợi vài phút hoặc sáng mai chấm tiếp.' : 'Gemini lỗi ' + last);
+}
+const aiMime = m => { m = String(m || '').split(';')[0]; return m === 'audio/mp4' || m === 'audio/x-m4a' ? 'audio/m4a' : (m || 'audio/webm'); };
+function aiPrompt(card, grade, has) {
+  const rub = RUBRIC.map((r, i) => `${i + 1}. [Part ${r.part}] ${r.name}\n   0.25 = ${r.d[0]}\n   0.1 = ${r.d[1]}\n   0 = ${r.d[2]}`).join('\n');
+  return `You are an experienced IELTS Speaking examiner, now grading a Vietnamese high-school end-of-term speaking test (English ${grade}, Global Success, Units 1–5; typical level A2–B1). Be fair and consistent: judge against the descriptors below for THIS level, not against IELTS band 9.
+
+SPEAKING CARD ${card.no} – ${card.unit}
+Part 1 (Introduction, ~1 min): student introduces themself and answers: ${card.p1.join(' | ')}
+Part 2 (Topic talk, ~2 min after 30s preparation): ${card.p2} Cues: ${card.cues.join('; ')}
+Part 3 (Discussion): ${card.p3.join(' | ')}
+
+The audio recordings follow in order: ${[1, 2, 3].map(p => 'Part ' + p + (has[p - 1] ? '' : ' (MISSING – no recording)')).join(', ')}.
+Note: the student records alone; nobody repeats questions. For criterion 1 judge whether the answers address the questions on the card.
+
+RUBRIC – 8 criteria, each scored exactly 0.25, 0.1 or 0 (Vietnamese descriptors):
+${rub}
+
+Rules: silence, only Vietnamese, unintelligible or missing recording for a part => 0 for that part's criteria. Reading a memorised text fluently still needs relevant content. Pronunciation must be judged from the audio itself.
+
+Return ONLY JSON:
+{"transcript":{"p1":"...","p2":"...","p3":"..."},"scores":[8 numbers, each 0.25 or 0.1 or 0],"reasons":["8 short reasons in Vietnamese, one per criterion"],"band":"estimated IELTS band, e.g. 4.5","comment":"1–2 câu nhận xét tiếng Việt cho học sinh: điểm mạnh + 1 điều cần cải thiện"}`;
+}
+const snap = v => { v = Number(v); return v >= 0.175 ? 0.25 : v >= 0.05 ? 0.1 : 0; };
+async function aiGradeAttempt(a, onStep) {
+  const card = cardOfAtt(a); if (!card) throw new Error('Không có nội dung thẻ.');
+  const parts = [{ text: aiPrompt(card, a.grade, a.has) }];
+  for (const p of [1, 2, 3]) {
+    if (!a.has[p - 1]) continue;
+    onStep && onStep('Tải ghi âm Part ' + p + '…');
+    const r = G.on && G.attempt && G.attempt.id === a.id && G.b64 && G.b64[p] ? G.b64[p] : await call('getAudio', { fileId: a.audio[p - 1] });
+    parts.push({ text: 'Part ' + p + ' recording:' }, { inlineData: { mimeType: aiMime(r.mime), data: r.b64 } });
+  }
+  if (parts.length === 1) throw new Error('Bài này không có ghi âm để AI nghe.');
+  onStep && onStep('AI đang nghe và chấm…');
+  const txt = await gemini(parts, { onWait: s => onStep && onStep(s === 429 ? 'Gemini đang giới hạn lượt, chờ một chút…' : 'Gemini bận, thử lại…') });
+  let o; try { o = JSON.parse(txt.replace(/^```(json)?|```$/g, '').trim()); } catch (e) { const m = txt.match(/\{[\s\S]*\}/); o = m ? JSON.parse(m[0]) : null; }
+  if (!o || !Array.isArray(o.scores) || o.scores.length < 8) throw new Error('AI trả kết quả không đủ 8 ý, thử lại.');
+  const res = { scores: o.scores.slice(0, 8).map(snap), reasons: (o.reasons || []).slice(0, 8).map(String), transcript: o.transcript || {}, band: String(o.band || ''), comment: String(o.comment || '').trim(), at: new Date().toISOString(), model: localStorage.getItem('spk_ai_model') || '' };
+  [1, 2, 3].forEach(p => { if (!a.has[p - 1]) [[0, 1], [2, 3, 4, 5], [6, 7]][p - 1].forEach(i => res.scores[i] = 0); });
+  aiCacheSet(a.id, res);
+  return res;
+}
+function aiBoxHTML(res) {
+  if (!res) return '';
+  const t = res.transcript || {};
+  return `<details class="info" style="margin-bottom:12px" open><summary><b>🤖 AI gợi ý: ${vn(roundQuarter_(round2_(res.scores.reduce((s, v) => s + v, 0))))} / 2,0</b>${res.band ? ' · tương đương IELTS ≈ ' + esc(res.band) : ''} <span class="small">(${fmtTime(res.at)}) – thầy cô nghe lại và sửa nếu cần</span></summary>
+    <div class="small" style="margin-top:8px">${[1, 2, 3].map(p => `<div style="margin:4px 0"><b>Part ${p}:</b> <i>${esc(t['p' + p] || '—')}</i></div>`).join('')}</div></details>`;
+}
+function applyAI(res) {
+  res.scores.forEach((v, i) => setScore(i, v));
+  res.reasons.forEach((r, i) => { const d = $('#ds' + i); if (d && r) d.innerHTML = esc(RUBRIC[i].d[LEVELS.indexOf(res.scores[i])]) + '<br>🤖 ' + esc(r); });
+  if (res.comment) { G.comment = res.comment; if ($('#gcm')) $('#gcm').value = res.comment; }
+  const box = $('#aibox'); if (box) box.innerHTML = aiBoxHTML(res);
+}
+async function aiOne() {
+  const a = G.attempt; if (!a) return;
+  const btn = $('[data-act=aiOne]'); const set = t => { if (btn) btn.textContent = t; };
+  if (btn) btn.disabled = true;
+  AIB.stop = false;
+  try { const res = await aiGradeAttempt(a, set); if (G.attempt === a) { applyAI(res); toast('AI đã chấm gợi ý. Thầy cô kiểm tra rồi bấm Lưu điểm.', 'ok'); } }
+  catch (e) { toast(e.message, 'err'); }
+  if (btn) { btn.disabled = false; btn.textContent = '🤖 AI chấm lại'; }
+}
+/* chấm cả lớp */
+const AIB = { run: false, stop: false };
+async function aiBatch() {
+  if (!aiKey()) return toast('Chưa có khoá Gemini. Vào ⚙️ Cài đặt để dán khoá (miễn phí).', 'err');
+  const list = S.cls.students.filter(s => s.attempt && s.attempt.status === 'submitted');
+  if (!list.length) return toast('Lớp này không còn bài chờ chấm.', 'err');
+  if (!confirm('AI sẽ nghe và chấm ' + list.length + ' bài chờ chấm của lớp ' + S.cls.cls.name + ', rồi LƯU điểm (chưa công bố cho học sinh). Thầy cô vẫn mở từng bài để nghe lại và sửa được. Bắt đầu?')) return;
+  Object.assign(AIB, { run: true, stop: false });
+  openModal(`<h3>🤖 AI đang chấm lớp ${esc(S.cls.cls.name)}</h3><div class="meter" style="max-width:none;height:14px"><i id="aibar" style="background:var(--p)"></i></div>
+    <p id="aist" class="small muted">Chuẩn bị…</p><div id="ailog" class="small" style="max-height:40vh;overflow:auto"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn bad" id="aistop">⏹ Dừng</button></div>`, () => { AIB.stop = true; });
+  $('#aistop').onclick = () => { AIB.stop = true; $('#aistop').textContent = 'Đang dừng…'; };
+  let ok = 0, fail = 0;
+  for (let k = 0; k < list.length && !AIB.stop; k++) {
+    const s = list[k];
+    const st = t => { const e = $('#aist'); if (e) e.textContent = (k + 1) + '/' + list.length + ' · ' + s.name + ': ' + t; };
+    try {
+      const res = await aiGradeAttempt(s.attempt, st);
+      await call('grade', { attemptId: s.attempt.id, scores: res.scores, comment: res.comment });
+      ok++; log(`✅ ${esc(s.name)}: <b>${vn(roundQuarter_(round2_(res.scores.reduce((x, v) => x + v, 0))))}</b>`);
+    } catch (e) { fail++; log(`⚠️ ${esc(s.name)}: ${esc(e.message)}`); if (/khoá|Khoá|giới hạn/.test(e.message)) break; }
+    const b = $('#aibar'); if (b) b.style.width = ((k + 1) / list.length * 100) + '%';
+    if (k < list.length - 1 && !AIB.stop) await sleep(4000);
+  }
+  function log(h) { const l = $('#ailog'); if (l) l.insertAdjacentHTML('afterbegin', '<div>' + h + '</div>'); }
+  AIB.run = false;
+  const e = $('#aist'); if (e) e.textContent = `Xong: AI đã chấm ${ok} bài${fail ? ', lỗi ' + fail + ' bài' : ''}. Điểm chưa công bố cho học sinh.`;
+  const sb = $('#aistop'); if (sb) { sb.textContent = 'Đóng'; sb.className = 'btn'; sb.onclick = closeModal; }
+  await guard(async () => { await loadClass(S.gClass); await loadOverview_(); }); renderTeacher();
+}
+async function aiTestKey() {
+  const k = $('#aik').value.trim(); if (!k) return toast('Dán khoá vào ô trước.', 'err');
+  localStorage.removeItem('spk_ai_model');
+  const b = $('[data-act=aiSave]'); b.disabled = true; b.textContent = 'Đang thử…';
+  try { await gemini([{ text: 'Reply with the single word OK.' }], { key: k, json: false }); localStorage.setItem('spk_ai_key', k); toast('Khoá dùng được (' + localStorage.getItem('spk_ai_model') + '). Đã lưu trên máy này.', 'ok'); renderTeacher(); }
+  catch (e) { toast(e.message, 'err'); }
+  b.disabled = false; b.textContent = '💾 Lưu & thử khoá';
 }
 
 /* ---- tab Chấm trực tiếp ---- */
@@ -1750,6 +1892,10 @@ function importAcc() {
 function viewSettings() {
   return `<div class="card"><h3>Đổi mật khẩu của tôi</h3><div class="row"><input class="in" id="op" type="password" placeholder="Mật khẩu cũ" style="max-width:220px"><input class="in" id="np" type="password" placeholder="Mật khẩu mới (≥ 6 kí tự)" style="max-width:240px"><button class="btn" data-act="chpw">Đổi</button></div>
     <p class="small muted">Đang đăng nhập: <b>${esc(S.user.username || (S.user.admin ? 'admin' : ''))}</b> · ${esc(S.user.name)}${S.user.admin ? ' (quản trị)' : ''}.</p></div>
+  <div class="card"><h3>🤖 Chấm tự động bằng AI (Gemini – miễn phí)</h3>
+    <ol class="small" style="margin:0 0 10px;padding-left:20px"><li>Mở <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>, đăng nhập Gmail → <b>Create API key</b> → chép khoá (dạng AIza…).</li><li>Dán vào ô dưới → <b>Lưu & thử khoá</b>. Mỗi máy dùng để chấm chỉ cần dán một lần.</li></ol>
+    <div class="row"><input class="in grow mono" id="aik" type="password" placeholder="AIza…" value="${esc(aiKey())}" autocomplete="off"><button class="btn pk" data-act="aiSave">💾 Lưu & thử khoá</button>${aiKey() ? '<button class="btn ghost" data-act="aiDel">Xoá khoá</button>' : ''}</div>
+    <p class="small muted">${aiKey() ? '✅ Máy này đã có khoá' + (localStorage.getItem('spk_ai_model') ? ' · model ' + esc(localStorage.getItem('spk_ai_model')) : '') + '.' : 'Chưa có khoá trên máy này.'} Dùng: tab 🎧 Chấm bài nộp → <b>🤖 AI chấm gợi ý</b> (từng em) hoặc <b>🤖 AI chấm cả lớp</b>. AI chỉ gợi ý, thầy cô nghe lại và sửa được. Lưu ý: bản miễn phí giới hạn số lượt mỗi phút/ngày, và Google có thể dùng dữ liệu gửi lên để cải tiến dịch vụ.</p></div>
   <div class="card"><h3>Đường dẫn cho học sinh</h3><div class="row"><input class="in grow mono" readonly value="${esc(appLink())}"><button class="btn sec" data-act="copyLink">📋 Sao chép</button></div>
     <p class="small muted">Gửi link này cùng phiếu tài khoản. Trên điện thoại, học sinh có thể bấm "Thêm vào màn hình chính" để mở như ứng dụng.</p>
     <p class="small muted">Máy chủ: ${LOCAL ? '<b>Chế độ thử</b> (chưa nối Google Sheet)' : 'Google Apps Script · bản ' + esc((S.ov && S.ov.version) || '?')}</p></div>
@@ -1905,6 +2051,10 @@ const ACTS = {
   score: el => setScore(Number(el.dataset.i), Number(el.dataset.v)),
   allPart: el => { const p = Number(el.dataset.p), v = Number(el.dataset.v); ({ 1: [0, 1], 2: [2, 3, 4, 5], 3: [6, 7] })[p].forEach(i => setScore(i, v)); },
   rate: el => { const a = $('#aud' + el.dataset.p); if (!a) return; const r = { 1: 1.25, 1.25: 1.5, 1.5: 0.75, 0.75: 1 }[a.playbackRate] || 1; a.playbackRate = r; el.textContent = r + '×'; },
+  aiOne: () => aiOne(),
+  aiBatch: () => aiBatch(),
+  aiSave: () => aiTestKey(),
+  aiDel: () => { localStorage.removeItem('spk_ai_key'); localStorage.removeItem('spk_ai_model'); renderTeacher(); toast('Đã xoá khoá trên máy này.', 'ok'); },
   saveGrade: () => saveGrade(false),
   saveGradeNext: () => saveGrade(true),
   liveStart: el => liveStart(el.dataset.id),
