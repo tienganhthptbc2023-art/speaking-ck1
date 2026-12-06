@@ -1350,6 +1350,7 @@ function classForm(c) {
 async function loadOverview_() {
   S.ov = await call('overview', {});
   if (!S.content && (LOCAL || (Number(S.ov.version) || 1) >= 2)) { try { S.content = await call('content', {}); } catch (e) { } }
+  if (S.ov.classes.some(c => c.submitted > 0)) setTimeout(autoGradeAll, 300);
 }
 function parseNames(txt) {
   return txt.split(/\r?\n/).map(l => l.replace(/\t+/g, ' ').trim()).filter(Boolean)
@@ -1519,39 +1520,56 @@ const AI_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-2.5-flash', '
 const aiKey = () => { try { return localStorage.getItem('spk_ai_key') || ''; } catch (e) { return ''; } };
 const aiCache = id => { try { return JSON.parse(localStorage.getItem('spk_ai_' + id) || 'null'); } catch (e) { return null; } };
 const aiCacheSet = (id, v) => { try { localStorage.setItem('spk_ai_' + id, JSON.stringify(v)); } catch (e) { } };
+function aiExplain(status, body) {
+  const b = String(body || '');
+  if (/ACCESS_TOKEN_TYPE_UNSUPPORTED/.test(b)) return 'Google chưa cho khoá dạng "AQ." gọi Gemini (lỗi 401 ACCESS_TOKEN_TYPE_UNSUPPORTED). Thầy cô tạo khoá ở một dự án MỚI (Create API key → Create project) hoặc dùng khoá cũ dạng AIza….';
+  if (status === 400 && /API[_ ]?key/i.test(b)) return 'Khoá Gemini không đúng. Thầy cô chép lại khoá (bấm nút sao chép, không gõ tay).';
+  if (status === 401) return 'Google từ chối khoá (401). Thầy cô tạo khoá mới ở dự án mới rồi thử lại.';
+  if (status === 403) return 'Khoá chưa được phép dùng Gemini (403). Thầy cô tạo khoá mới tại aistudio.google.com/apikey.';
+  if (status === 429) return /limit: 0|limit:0/.test(b) ? 'Dự án của khoá này không có lượt miễn phí (quota = 0). Thầy cô tạo khoá ở dự án mới.' : 'Gemini báo hết lượt miễn phí tạm thời (429). Đợi vài phút rồi thử lại.';
+  if (status === 'timeout') return 'Gemini không trả lời kịp (quá thời gian chờ). Kiểm tra mạng rồi thử lại.';
+  return 'Gemini lỗi ' + status + ': ' + b.replace(/\s+/g, ' ').slice(0, 160);
+}
+async function gemFetch(m, key, body, timeoutMs, useQuery) {
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), timeoutMs);
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent' + (useQuery ? '?key=' + encodeURIComponent(key) : '');
+  const headers = { 'Content-Type': 'application/json' }; if (!useQuery) headers['x-goog-api-key'] = key;
+  try { const r = await fetch(url, { method: 'POST', headers, body, signal: ctl.signal }); return { status: r.status, ok: r.ok, text: await r.text() }; }
+  catch (e) { return { status: e.name === 'AbortError' ? 'timeout' : 'network', ok: false, text: String(e.message || e) }; }
+  finally { clearTimeout(tm); }
+}
 async function gemini(parts, opt = {}) {
-  const key = opt.key || aiKey();
+  const key = (opt.key || aiKey()).trim();
   if (!key) throw new Error('Chưa có khoá Gemini. Vào ⚙️ Cài đặt → "Chấm tự động bằng AI" để dán khoá (miễn phí).');
   const saved = localStorage.getItem('spk_ai_model');
   const list = [saved, ...AI_MODELS].filter((v, i, a) => v && a.indexOf(v) === i);
-  let last = '';
+  const body = JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: Object.assign({ temperature: 0.2 }, opt.json === false ? {} : { responseMimeType: 'application/json' }) });
+  const timeoutMs = opt.timeout || 150000, quick = !!opt.quick;
+  let last = null, useQuery = localStorage.getItem('spk_ai_q') === '1';
   for (const m of list) {
-    for (let n = 0; n < 4; n++) {
+    for (let n = 0; n < (quick ? 1 : 3); n++) {
       if (AIB.stop) throw new Error('Đã dừng.');
-      let r;
-      try {
-        r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent', {
-          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-          body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: Object.assign({ temperature: 0.2 }, opt.json === false ? {} : { responseMimeType: 'application/json' }) })
-        });
-      } catch (e) { throw new Error('Không kết nối được Gemini. Kiểm tra mạng rồi thử lại.'); }
-      const body = await r.text();
+      opt.onStep && opt.onStep('Đang gọi ' + m + '…');
+      let r = await gemFetch(m, key, body, timeoutMs, useQuery);
+      if (r.status === 401 && !useQuery) { const r2 = await gemFetch(m, key, body, timeoutMs, true); if (r2.ok || r2.status !== 401) { r = r2; useQuery = true; localStorage.setItem('spk_ai_q', '1'); } }
       if (r.ok) {
-        let j; try { j = JSON.parse(body); } catch (e) { throw new Error('Gemini trả lời không hợp lệ.'); }
+        let j; try { j = JSON.parse(r.text); } catch (e) { throw new Error('Gemini trả lời không hợp lệ.'); }
         const cand = (j.candidates || [])[0] || {};
         const txt = ((cand.content || {}).parts || []).map(p => p.text || '').join('');
         if (!txt) throw new Error('Gemini không trả lời (' + ((j.promptFeedback || {}).blockReason || cand.finishReason || 'trống') + ').');
         localStorage.setItem('spk_ai_model', m);
         return txt;
       }
-      last = r.status + ': ' + body.slice(0, 160);
-      if (r.status === 400 && /API[_ ]?key/i.test(body)) throw new Error('Khoá Gemini không đúng. Thầy cô kiểm tra lại khoá trong ⚙️ Cài đặt.');
-      if (r.status === 403) throw new Error('Khoá Gemini chưa được phép dùng (403). Tạo khoá mới tại aistudio.google.com/apikey.');
-      if (r.status === 429 || r.status >= 500) { if (opt.onWait) opt.onWait(r.status); await sleep(r.status === 429 ? 20000 * (n + 1) : 4000); continue; }
-      break; /* 404 hoặc lỗi khác: thử model tiếp theo */
+      last = r;
+      if (r.status === 'network') throw new Error('Không kết nối được Gemini. Kiểm tra mạng rồi thử lại.');
+      if (quick && r.status === 'timeout') throw new Error(aiExplain('timeout'));
+      if ([400, 401, 403].includes(r.status) && !/not found|not supported/i.test(r.text)) throw new Error(aiExplain(r.status, r.text));
+      if (r.status === 429 && /limit: 0|limit:0/.test(r.text)) break; /* model này không có lượt miễn phí: thử model khác */
+      if (!quick && (r.status === 429 || r.status === 'timeout' || r.status >= 500)) { opt.onWait && opt.onWait(r.status); await sleep(r.status === 429 ? 15000 : 3000); continue; }
+      break; /* 404, hoặc thử nhanh: sang model tiếp theo */
     }
   }
-  throw new Error(/^429/.test(last) ? 'Gemini báo quá giới hạn miễn phí (429). Đợi vài phút hoặc sáng mai chấm tiếp.' : 'Gemini lỗi ' + last);
+  throw new Error(aiExplain(last ? last.status : '?', last ? last.text : ''));
 }
 const aiMime = m => { m = String(m || '').split(';')[0]; return m === 'audio/mp4' || m === 'audio/x-m4a' ? 'audio/m4a' : (m || 'audio/webm'); };
 function aiPrompt(card, grade, has) {
@@ -1586,7 +1604,7 @@ async function aiGradeAttempt(a, onStep) {
   }
   if (parts.length === 1) throw new Error('Bài này không có ghi âm để AI nghe.');
   onStep && onStep('AI đang nghe và chấm…');
-  const txt = await gemini(parts, { onWait: s => onStep && onStep(s === 429 ? 'Gemini đang giới hạn lượt, chờ một chút…' : 'Gemini bận, thử lại…') });
+  const txt = await gemini(parts, { onStep, onWait: s => onStep && onStep(s === 429 ? 'Gemini đang giới hạn lượt, chờ một chút…' : 'Gemini bận, thử lại…') });
   let o; try { o = JSON.parse(txt.replace(/^```(json)?|```$/g, '').trim()); } catch (e) { const m = txt.match(/\{[\s\S]*\}/); o = m ? JSON.parse(m[0]) : null; }
   if (!o || !Array.isArray(o.scores) || o.scores.length < 8) throw new Error('AI trả kết quả không đủ 8 ý, thử lại.');
   const res = { scores: o.scores.slice(0, 8).map(snap), reasons: (o.reasons || []).slice(0, 8).map(String), transcript: o.transcript || {}, band: String(o.band || ''), comment: String(o.comment || '').trim(), at: new Date().toISOString(), model: localStorage.getItem('spk_ai_model') || '' };
@@ -1597,6 +1615,8 @@ async function aiGradeAttempt(a, onStep) {
 function aiBoxHTML(res) {
   if (!res) return '';
   const t = res.transcript || {};
+  if (res.kind === 'auto') return `<details class="info" style="margin-bottom:12px" open><summary><b>🤖 Đã tự chấm: ${vn(roundQuarter_(round2_(res.scores.reduce((s, v) => s + v, 0))))} / 2,0</b> <span class="small">(${fmtTime(res.at)}) – dựa trên thời lượng nói, độ liền mạch, tốc độ nói; chưa nghe nội dung. Thầy cô sửa được nếu muốn.</span></summary>
+    <div class="small" style="margin-top:8px">${res.reasons.map((r, i) => `<div>Ý ${i + 1}: <b>${vn(res.scores[i])}</b> – ${esc(r)}</div>`).join('')}</div></details>`;
   return `<details class="info" style="margin-bottom:12px" open><summary><b>🤖 AI gợi ý: ${vn(roundQuarter_(round2_(res.scores.reduce((s, v) => s + v, 0))))} / 2,0</b>${res.band ? ' · tương đương IELTS ≈ ' + esc(res.band) : ''} <span class="small">(${fmtTime(res.at)}) – thầy cô nghe lại và sửa nếu cần</span></summary>
     <div class="small" style="margin-top:8px">${[1, 2, 3].map(p => `<div style="margin:4px 0"><b>Part ${p}:</b> <i>${esc(t['p' + p] || '—')}</i></div>`).join('')}</div></details>`;
 }
@@ -1647,12 +1667,132 @@ async function aiBatch() {
 }
 async function aiTestKey() {
   const k = $('#aik').value.trim(); if (!k) return toast('Dán khoá vào ô trước.', 'err');
-  localStorage.removeItem('spk_ai_model');
-  const b = $('[data-act=aiSave]'); b.disabled = true; b.textContent = 'Đang thử…';
-  try { await gemini([{ text: 'Reply with the single word OK.' }], { key: k, json: false }); localStorage.setItem('spk_ai_key', k); toast('Khoá dùng được (' + localStorage.getItem('spk_ai_model') + '). Đã lưu trên máy này.', 'ok'); renderTeacher(); }
-  catch (e) { toast(e.message, 'err'); }
+  localStorage.setItem('spk_ai_key', k); localStorage.removeItem('spk_ai_model'); localStorage.removeItem('spk_ai_q');
+  const b = $('[data-act=aiSave]'), st = $('#aist2'); b.disabled = true; b.textContent = 'Đang thử…';
+  const t0 = Date.now();
+  try {
+    await gemini([{ text: 'Reply with the single word OK.' }], { key: k, json: false, quick: true, timeout: 20000, onStep: t => { if (st) st.textContent = t; } });
+    toast('Khoá dùng được (' + localStorage.getItem('spk_ai_model') + ', ' + Math.round((Date.now() - t0) / 1000) + ' giây).', 'ok'); renderTeacher();
+  } catch (e) { if (st) st.innerHTML = '<b style="color:var(--bad)">⚠️ ' + esc(e.message) + '</b>'; toast(e.message, 'err'); }
   b.disabled = false; b.textContent = '💾 Lưu & thử khoá';
 }
+
+/* ================== TỰ CHẤM (không cần khoá): đo ghi âm rồi quy ra 8 ý ================== */
+async function decodeAudio(b64, mime) {
+  const ab = await b64ToBlob(b64, mime).arrayBuffer();
+  const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const ctx = new AC(1, 1, 16000);
+  return await new Promise((ok, no) => { const p = ctx.decodeAudioData(ab, ok, no); if (p && p.then) p.then(ok, no); });
+}
+function speechStats(buf) {
+  const sr = buf.sampleRate, n = buf.length, ch = buf.numberOfChannels;
+  const hop = Math.round(sr * 0.03), fr = Math.floor(n / hop);
+  const data = []; for (let c = 0; c < ch; c++) data.push(buf.getChannelData(c));
+  const rms = new Float32Array(fr);
+  for (let f = 0; f < fr; f++) { let s = 0; const a = f * hop; for (let i = a; i < a + hop; i++) { let v = 0; for (let c = 0; c < ch; c++) v += data[c][i]; v /= ch; s += v * v; } rms[f] = Math.sqrt(s / hop); }
+  const sorted = Array.from(rms).sort((x, y) => x - y), q = p => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] || 0;
+  const floor = q(0.15), top = q(0.95);
+  const dur = n / sr;
+  if (top < 0.003 || top < floor * 2) return { dur, speech: 0, ratio: 0, longPauses: 0, pausesPerMin: 0, rate: 0 };
+  const thr = floor + (top - floor) * 0.18;
+  const v = Array.from(rms, x => x > thr ? 1 : 0);
+  /* lấp khoảng lặng ngắn < 0,25 s, bỏ tiếng động lẻ < 0,1 s */
+  const fill = (arr, val, maxLen) => { let i = 0; while (i < arr.length) { if (arr[i] === val) { let j = i; while (j < arr.length && arr[j] === val) j++; if (i > 0 && j < arr.length && (j - i) <= maxLen) for (let k = i; k < j; k++) arr[k] = 1 - val; i = j; } else i++; } };
+  fill(v, 0, 8); fill(v, 1, 3);
+  const first = v.indexOf(1), last = v.lastIndexOf(1);
+  if (first < 0) return { dur, speech: 0, ratio: 0, longPauses: 0, pausesPerMin: 0, rate: 0 };
+  let speechF = 0, pauses = 0, longP = 0, gap = 0;
+  for (let f = first; f <= last; f++) { if (v[f]) { if (gap >= 20) pauses++; if (gap >= 67) longP++; gap = 0; speechF++; } else gap++; }
+  const speech = speechF * 0.03, span = (last - first + 1) * 0.03;
+  /* đếm âm tiết: đỉnh năng lượng trong vùng có tiếng */
+  let peaks = 0, lastPk = -99;
+  for (let f = Math.max(1, first); f < last; f++) if (v[f] && rms[f] > rms[f - 1] && rms[f] >= rms[f + 1] && rms[f] > thr * 1.3 && f - lastPk >= 4) { peaks++; lastPk = f; }
+  return { dur, speech, span, ratio: span ? speech / span : 0, pauses, longPauses: longP, pausesPerMin: speech ? pauses / (span / 60) : 0, rate: speech ? peaks / speech : 0 };
+}
+function scoreFromStats(st, grade) {
+  [1, 2, 3].forEach(p => { if (st[p].speech < 3) Object.assign(st[p], { ratio: 0, rate: 0 }); });
+  const S1 = st[1].speech, S2 = st[2].speech, S3 = st[3].speech;
+  const p3 = grade == 12 ? 55 : 40;
+  const lvl = (ok25, ok10) => ok25 ? 0.25 : ok10 ? 0.1 : 0;
+  const flu = st[2].ratio >= 0.6 && st[2].rate >= 2.2 && st[2].longPauses / Math.max(1, st[2].span / 60) <= 2.5;
+  const scores = [
+    lvl(S1 >= 20, S1 >= 6),
+    lvl(S1 >= 35 && st[1].ratio >= 0.5, S1 >= 12),
+    lvl(S2 >= 70, S2 >= 25),
+    lvl(S2 >= 60 && st[2].rate >= 2.2, S2 >= 20),
+    lvl(S2 >= 60 && st[2].longPauses / Math.max(1, st[2].span / 60) <= 3, S2 >= 20),
+    lvl(S2 >= 30 && flu, S2 >= 15 && st[2].ratio >= 0.35),
+    lvl(S3 >= 20, S3 >= 6),
+    lvl(S3 >= p3 && st[3].ratio >= 0.5, S3 >= 12)
+  ];
+  const t = s => mmss(s);
+  const reasons = [
+    `Part 1 nói được ${t(S1)}`, `Tỉ lệ nói liền mạch ${Math.round(st[1].ratio * 100)}%`,
+    `Part 2 nói được ${t(S2)} (nên ≥ 1:10)`, `Tốc độ ≈ ${st[2].rate.toFixed(1)} âm tiết/giây`,
+    `Ngắt quãng dài (> 2 giây): ${st[2].longPauses} lần`, `Nói liền mạch ${Math.round(st[2].ratio * 100)}%`,
+    `Part 3 nói được ${t(S3)}`, `Part 3 liền mạch ${Math.round(st[3].ratio * 100)}%`];
+  const weak = [];
+  if (S2 < 70) weak.push('nói dài và đủ ý hơn ở Part 2'); if (S3 < p3) weak.push('giải thích kĩ hơn, có ví dụ ở Part 3'); if (!flu && S2 >= 15) weak.push('nói liền mạch, ít ngập ngừng hơn');
+  const comment = 'Chấm tự động: Part 1 ' + t(S1) + ', Part 2 ' + t(S2) + ', Part 3 ' + t(S3) + '. ' + (weak.length ? 'Em cần ' + weak.join('; ') + '.' : 'Em nói đủ thời gian và khá trôi chảy.');
+  return { scores, reasons, comment };
+}
+async function autoGradeAttempt(a, onStep) {
+  if (aiKey() && !AUTO.noAI) {
+    try { const r = await aiGradeAttempt(a, onStep); r.kind = 'ai'; return r; }
+    catch (e) { if (/khoá|Khoá|AQ|quota|lượt|401|403/.test(e.message)) AUTO.noAI = true; }
+  }
+  const st = {};
+  for (const p of [1, 2, 3]) {
+    st[p] = { dur: 0, speech: 0, ratio: 0, longPauses: 0, rate: 0, span: 0 };
+    if (!a.has[p - 1]) continue;
+    onStep && onStep('đo ghi âm Part ' + p);
+    try { const r = await call('getAudio', { fileId: a.audio[p - 1] }); st[p] = speechStats(await decodeAudio(r.b64, r.mime)); }
+    catch (e) { console.warn('decode', p, e); }
+  }
+  const res = Object.assign({ kind: 'auto', stats: st, at: new Date().toISOString() }, scoreFromStats(st, a.grade));
+  aiCacheSet(a.id, res);
+  return res;
+}
+const AUTO = { running: false, noAI: false, done: 0, failed: {} };
+function autoBar(t) {
+  let el = $('#autobar');
+  if (!t) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'autobar'; el.className = 'tst'; el.style.cssText = 'position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:85;background:#0b2a7a;max-width:340px'; document.body.appendChild(el); }
+  el.textContent = t;
+}
+async function autoGradeAll() {
+  if (AUTO.running || !S.token || !S.user || S.user.role !== 'teacher' || !S.ov) return;
+  const classes = S.ov.classes.filter(c => c.submitted > 0);
+  if (!classes.length) return;
+  AUTO.running = true; let n = 0;
+  try {
+    for (const c of classes) {
+      const cd = await call('classDetail', { classId: c.id });
+      const todo = cd.students.filter(s => s.attempt && s.attempt.status === 'submitted' && s.attempt.has.some(Boolean));
+      for (const s of todo) {
+        if (!S.token) return;
+        if (G.on && G.attempt && G.attempt.id === s.attempt.id) continue; /* thầy cô đang mở bài này */
+        if (AUTO.failed[s.attempt.id]) continue;
+        autoBar('🤖 Đang tự chấm: ' + s.name + ' (' + cd.cls.name + ')…');
+        try {
+          const res = await autoGradeAttempt(s.attempt, t => autoBar('🤖 Tự chấm ' + s.name + ': ' + t + '…'));
+          await call('grade', { attemptId: s.attempt.id, scores: res.scores, comment: res.comment });
+          n++;
+        } catch (e) { console.warn('autograde', s.name, e); AUTO.failed[s.attempt.id] = 1; }
+      }
+    }
+  } finally {
+    AUTO.running = false; autoBar('');
+    if (n) {
+      AUTO.done += n; toast('🤖 Đã tự chấm ' + n + ' bài. Xem ở tab Bảng điểm.', 'ok');
+      await guard(loadOverview_);
+      const id = S.tab === 'grade' ? S.gClass : S.tab === 'results' ? S.rClass : S.tab === 'live' ? S.lClass : (S.cls && S.cls.cls && S.cls.cls.id);
+      if (id && !G.on) await guard(() => loadClass(id));
+      if (S.user && S.user.role === 'teacher' && !G.on && !(S.ed && S.ed.dirty) && !$('#modal').innerHTML) renderTeacher();
+    }
+  }
+}
+setInterval(async () => { if (S.token && S.user && S.user.role === 'teacher' && !AUTO.running) { try { await loadOverview_(); } catch (e) { return; } autoGradeAll(); } }, 120000);
 
 /* ---- tab Chấm trực tiếp ---- */
 function viewLive() {
@@ -1891,11 +2031,11 @@ function importAcc() {
 /* ---- tab Cài đặt ---- */
 function viewSettings() {
   return `<div class="card"><h3>Đổi mật khẩu của tôi</h3><div class="row"><input class="in" id="op" type="password" placeholder="Mật khẩu cũ" style="max-width:220px"><input class="in" id="np" type="password" placeholder="Mật khẩu mới (≥ 6 kí tự)" style="max-width:240px"><button class="btn" data-act="chpw">Đổi</button></div>
-    <p class="small muted">Đang đăng nhập: <b>${esc(S.user.username || (S.user.admin ? 'admin' : ''))}</b> · ${esc(S.user.name)}${S.user.admin ? ' (quản trị)' : ''}.</p></div>
+    <p class="small muted">Đang đăng nhập: <b>${esc(S.user.username || (S.user.admin ? 'admin' : 'giáo viên'))}</b>${S.user.name ? ' · ' + esc(S.user.name) : ''}${S.user.admin ? ' (quản trị)' : ''}.</p></div>
   <div class="card"><h3>🤖 Chấm tự động bằng AI (Gemini – miễn phí)</h3>
-    <ol class="small" style="margin:0 0 10px;padding-left:20px"><li>Mở <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>, đăng nhập Gmail → <b>Create API key</b> → chép khoá (dạng AIza…).</li><li>Dán vào ô dưới → <b>Lưu & thử khoá</b>. Mỗi máy dùng để chấm chỉ cần dán một lần.</li></ol>
+    <ol class="small" style="margin:0 0 10px;padding-left:20px"><li>Mở <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>, đăng nhập Gmail → <b>Create API key</b> → bấm nút sao chép khoá (dạng AIza… hoặc AQ.…).</li><li>Dán vào ô dưới → <b>Lưu & thử khoá</b>. Mỗi máy dùng để chấm chỉ cần dán một lần.</li></ol>
     <div class="row"><input class="in grow mono" id="aik" type="password" placeholder="AIza…" value="${esc(aiKey())}" autocomplete="off"><button class="btn pk" data-act="aiSave">💾 Lưu & thử khoá</button>${aiKey() ? '<button class="btn ghost" data-act="aiDel">Xoá khoá</button>' : ''}</div>
-    <p class="small muted">${aiKey() ? '✅ Máy này đã có khoá' + (localStorage.getItem('spk_ai_model') ? ' · model ' + esc(localStorage.getItem('spk_ai_model')) : '') + '.' : 'Chưa có khoá trên máy này.'} Dùng: tab 🎧 Chấm bài nộp → <b>🤖 AI chấm gợi ý</b> (từng em) hoặc <b>🤖 AI chấm cả lớp</b>. AI chỉ gợi ý, thầy cô nghe lại và sửa được. Lưu ý: bản miễn phí giới hạn số lượt mỗi phút/ngày, và Google có thể dùng dữ liệu gửi lên để cải tiến dịch vụ.</p></div>
+    <p class="small" id="aist2"></p><p class="small muted">${aiKey() ? '✅ Máy này đã có khoá' + (localStorage.getItem('spk_ai_model') ? ' · model ' + esc(localStorage.getItem('spk_ai_model')) : '') + '.' : 'Chưa có khoá trên máy này.'} Dùng: tab 🎧 Chấm bài nộp → <b>🤖 AI chấm gợi ý</b> (từng em) hoặc <b>🤖 AI chấm cả lớp</b>. AI chỉ gợi ý, thầy cô nghe lại và sửa được. Lưu ý: bản miễn phí giới hạn số lượt mỗi phút/ngày, và Google có thể dùng dữ liệu gửi lên để cải tiến dịch vụ.</p></div>
   <div class="card"><h3>Đường dẫn cho học sinh</h3><div class="row"><input class="in grow mono" readonly value="${esc(appLink())}"><button class="btn sec" data-act="copyLink">📋 Sao chép</button></div>
     <p class="small muted">Gửi link này cùng phiếu tài khoản. Trên điện thoại, học sinh có thể bấm "Thêm vào màn hình chính" để mở như ứng dụng.</p>
     <p class="small muted">Máy chủ: ${LOCAL ? '<b>Chế độ thử</b> (chưa nối Google Sheet)' : 'Google Apps Script · bản ' + esc((S.ov && S.ov.version) || '?')}</p></div>
