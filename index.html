@@ -171,6 +171,11 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .dd button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 12px;border-radius:8px;cursor:pointer;font-size:14px}
 .dd button:hover{background:#eef4ff}
 #print{display:none}
+.qstep{background:#f3f7ff;border:2px solid #c9d7f5;border-radius:16px;padding:14px 16px;margin:0 0 12px;text-align:center}
+.qstep .qn{font-weight:800;color:var(--p);font-size:14px;letter-spacing:.04em}
+.qstep .qq{font-size:clamp(19px,4.6vw,24px);font-weight:700;line-height:1.35;margin-top:8px;color:#0b1b45}
+.qdots{display:flex;gap:6px;justify-content:center;margin-top:6px}.qdots i{width:10px;height:10px;border-radius:50%;background:#d5def0}.qdots i.ok{background:#22c55e}.qdots i.on{background:var(--p);transform:scale(1.25)}
+.practbar{text-align:center;font-weight:800;color:#92400e;background:#fef3c7;border:2px dashed #f59e0b;border-radius:12px;padding:8px 12px;margin:0 0 12px;letter-spacing:.02em}
 .cdown{position:sticky;top:calc(64px + env(safe-area-inset-top));z-index:18;display:flex;align-items:center;justify-content:center;gap:10px;margin:0 auto 12px;max-width:640px;background:#0b2a7a;color:#fff;border-radius:14px;padding:8px 14px;box-shadow:0 6px 18px rgba(15,40,110,.25);border:2px solid var(--y)}
 .cdown b{font-size:28px;font-variant-numeric:tabular-nums;letter-spacing:.02em}
 .cdown .bar{flex:1;max-width:220px;height:8px;border-radius:8px;background:rgba(255,255,255,.25);overflow:hidden}.cdown .bar i{display:block;height:100%;background:var(--y)}
@@ -1050,6 +1055,20 @@ async function doLogout(expired) {
 
 /* ================== HỌC SINH ================== */
 async function refreshMe() { const tok = S.token; const me = await call('me', {}); if (S.token === tok) { S.user = me; saveSess(); } return me; }
+/* Part 1, Part 3: hiện từng câu một, ghi âm liền mạch cả part */
+function qItems(c, p) {
+  if (!c) return [];
+  if (p === 1) return ['Introduce yourself.'].concat(c.p1 || []);
+  if (p === 3 && (c.p3 || []).length > 1) return c.p3;
+  return [];
+}
+function qBoxHTML() {
+  const qs = qItems(T.card, T.part), i = Math.min(T.q || 0, qs.length - 1), last = i >= qs.length - 1;
+  return `<div class="qstep"><div class="qn">Câu ${i + 1}/${qs.length}</div><div class="qdots">${qs.map((_, k) => `<i class="${k < i ? 'ok' : k === i ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="qq">${esc(qs[i])}</div></div>
+    ${T.phase === 'rec' ? (last ? `<button class="btn lg wide" data-act="recStop">⏹ Xong – kết thúc Part ${T.part}</button>`
+      : `<button class="btn pk lg wide" data-act="nextQ">Câu tiếp theo ▶</button><button class="btn ghost sm" data-act="recStop" style="margin-top:8px">⏹ Kết thúc Part ${T.part} sớm</button>`) : ''}`;
+}
 function cardHTML(c, opt = {}) {
   if (!c) return '';
   const p1title = c.grade == 12 ? 'Introduce yourself and answer the teacher’s questions:' : 'Introduce yourself, then answer the questions:';
@@ -1076,8 +1095,8 @@ function renderStudentHome() {
         <div class="uprow"><b style="color:var(--p)">Part 2</b><span>30 giây chuẩn bị, nói về chủ đề trên thẻ · khoảng 2 phút</span></div>
         <div class="uprow"><b style="color:var(--p)">Part 3</b><span>${u.grade == 12 ? 'Trả lời câu hỏi mở rộng · 1,5 – 2 phút' : 'Nêu quan điểm và giải thích · 1 – 1,5 phút'}</span></div>
       </div>
-      <div class="info">⏱ Thời gian làm bài <b>5 phút</b>, tính từ lúc bốc thăm (gồm cả 30 giây chuẩn bị); hết giờ app tự nộp bài. Mỗi tài khoản chỉ được thi <b>1 lần</b>, mỗi phần chỉ ghi âm <b>một lần</b>. Em nên ngồi chỗ yên tĩnh, đeo tai nghe có micro nếu có, và <b>kiểm tra micro</b> trước khi bốc thăm.</div>
-      <div class="row"><button class="btn sec lg" data-act="micTest">🎧 Kiểm tra micro</button><button class="btn pk lg grow" data-act="startTest">🎴 Bốc thăm thẻ và bắt đầu</button></div></div>`;
+      <div class="info">⏱ Thời gian làm bài <b>5 phút</b>, tính từ lúc bốc thăm (gồm cả 30 giây chuẩn bị); hết giờ app tự nộp bài. Mỗi tài khoản chỉ được thi <b>1 lần</b>, mỗi phần chỉ ghi âm <b>một lần</b>. Em nên ngồi chỗ yên tĩnh, đeo tai nghe có micro nếu có, và <b>kiểm tra micro</b> trước khi bốc thăm.<br>🧪 Muốn luyện trước, em bấm <b>Thi thử</b>: làm y như thi thật, có điểm ngay, thi bao nhiêu lần cũng được, <b>không tính điểm và không mất lượt thi thật</b>.</div>
+      <div class="row"><button class="btn sec lg" data-act="micTest">🎧 Kiểm tra micro</button><button class="btn sec lg" data-act="practice">🧪 Thi thử</button><button class="btn pk lg grow" data-act="startTest">🎴 Bốc thăm thẻ và thi thật</button></div></div>`;
   } else if (a.status === 'doing') {
     const left = Math.max(0, (Date.parse(a.startedAt) + (Number(a.examSeconds) || EXAM_SEC) * 1000 - (a.serverNow ? Date.parse(a.serverNow) : Date.now())) / 1000);
     body = `<div class="card"><h2>Em đang làm dở bài thi</h2><p>⏱ Còn lại khoảng <b>${mmss(left)}</b>. Thẻ số <b>${a.card}</b>. Đã lưu: ${[1, 2, 3].filter(i => a.has[i - 1]).map(i => 'Part ' + i).join(', ') || 'chưa có phần nào'}.</p>
@@ -1092,10 +1111,11 @@ function renderStudentHome() {
       <p class="muted">Thẻ số ${a.card}${a.submittedAt ? ' · nộp lúc ' + fmtTime(a.submittedAt) : ''}.<br>Giáo viên sẽ chấm và công bố điểm sau.</p>
       <button class="btn sec" data-act="refreshMe">↻ Xem điểm</button></div>`;
   }
+  const pract = a && a.status !== 'doing' ? `<div class="card" style="text-align:center"><h3 style="margin-top:0">🧪 Thi thử</h3><p class="muted small" style="margin-top:0">Luyện tập không giới hạn số lần. Bài thi thử không lưu, không tính điểm thật.</p><button class="btn sec lg" data-act="practice">🧪 Thi thử</button></div>` : '';
   $('#app').innerHTML = topbar() + `<div class="wrap"><div class="stage">
     <div class="hero slim"><img src="${IMG_BANNER}" alt=""></div>
     <div class="row" style="margin-bottom:12px"><div class="grow"><h2 style="margin:0">Xin chào, ${esc(u.name)}!</h2><div class="muted small">Lớp ${esc(u.className)} · ${esc(u.username)}</div></div></div>
-    ${body}</div></div>`;
+    ${body}${pract}</div></div>`;
 }
 
 /* ---------- ghi âm ---------- */
@@ -1165,13 +1185,38 @@ async function micTest() {
 }
 
 /* ---------- luồng làm bài ---------- */
+/* THI THỬ: mọi thứ chạy trên máy em, không gửi lên máy chủ, không tính lượt thi thật */
+async function tcall(action, payload) {
+  if (!T.practice) return call(action, payload);
+  await sleep(150);
+  if (action === 'drawCard') {
+    const cards = gradeCards(T.grade), k = Math.floor(Math.random() * cards.length), now = new Date().toISOString();
+    T.pAtt = { id: 'practice-' + Date.now(), practice: true, grade: T.grade, card: k + 1, cardData: cards[k], status: 'doing', startedAt: now, serverNow: now,
+      examSeconds: EXAM_SEC, has: [false, false, false], audio: ['', '', ''], dur: {} };
+    return T.pAtt;
+  }
+  if (action === 'uploadPart') { T.pAtt.has[payload.part - 1] = true; return { part: payload.part }; }
+  if (action === 'submit') { T.pAtt.status = 'submitted'; return T.pAtt; }
+  if (action === 'selfGrade') {
+    const t = scoreTotals_(payload.scores);
+    return Object.assign({}, T.pAtt, { status: 'graded', scores: payload.scores, raw: t.raw, total: t.total, comment: payload.comment, gradedBy: 'Máy tự chấm', published: true });
+  }
+  throw new Error('Thi thử không hỗ trợ: ' + action);
+}
+async function startPractice() {
+  let stream;
+  try { stream = await getMic(); } catch (e) { return toast(e.message, 'err'); }
+  Object.assign(T, { on: true, practice: true, q: 0, stream, grade: S.user.grade, att: null, card: null, part: 1, phase: 'draw', blobs: {}, rec: null, meter: null, iv: null, deadline: null, timeUp: false, result: null });
+  try { if (navigator.wakeLock) T.wake = await navigator.wakeLock.request('screen'); } catch (e) { }
+  renderTest();
+}
 async function startTest() {
   let stream;
   try { stream = await getMic(); } catch (e) { return toast(e.message, 'err'); }
   await guard(async () => {
     const me = await refreshMe();
     const a = me.attempt;
-    Object.assign(T, { on: true, stream, grade: me.grade, att: null, card: null, part: 1, phase: 'draw', blobs: {}, rec: null, meter: null, iv: null, deadline: null, timeUp: false });
+    Object.assign(T, { on: true, practice: false, q: 0, result: null, stream, grade: me.grade, att: null, card: null, part: 1, phase: 'draw', blobs: {}, rec: null, meter: null, iv: null, deadline: null, timeUp: false });
     if (a && a.status === 'doing') {
       T.att = a; T.card = cardOfAtt(a); setDeadline(a); startCountdown();
       const miss = [1, 2, 3].find(i => !a.has[i - 1]);
@@ -1208,7 +1253,7 @@ function startCountdown() {
 }
 async function timeUp() {
   T.timeUp = true;
-  toast('⏰ Hết 5 phút! Bài của em đang được nộp tự động.', 'err');
+  toast(T.practice ? '⏰ Hết 5 phút! Bài thi thử được nộp tự động.' : '⏰ Hết 5 phút! Bài của em đang được nộp tự động.', 'err');
   if (T.rec) await stopRec(true);
   if (T.phase === 'done') return;
   T.phase = 'review'; renderTest(); submitTest();
@@ -1239,7 +1284,7 @@ function clockHTML(cap) {
 function setRing(frac) { const r = $('#ring'); if (r) r.setAttribute('stroke-dashoffset', String(527.8 * (1 - Math.max(0, Math.min(1, frac))))); }
 function upRowsHTML() {
   return `<div class="uplist">${[1, 2, 3].map(i => { const b = T.blobs[i];
-    const st = !b ? '<span class="badge st-none">Chưa ghi</span>' : b.status === 'ok' ? '<span class="badge st-graded">✓ Đã lưu</span>' : b.status === 'err' ? `<span class="badge" style="background:#fee2e2;color:#b91c1c">Lỗi tải lên</span> <button class="btn sm" data-act="retryUp" data-p="${i}">Thử lại</button>` : '<span class="badge st-doing">Đang tải lên…</span>';
+    const st = !b ? '<span class="badge st-none">Chưa ghi</span>' : b.status === 'ok' ? (T.practice ? '' : '<span class="badge st-graded">✓ Đã lưu</span>') : b.status === 'err' ? `<span class="badge" style="background:#fee2e2;color:#b91c1c">Lỗi tải lên</span> <button class="btn sm" data-act="retryUp" data-p="${i}">Thử lại</button>` : '<span class="badge st-doing">Đang tải lên…</span>';
     return `<div class="uprow"><b style="color:var(--p);width:52px">Part ${i}</b><span class="grow small muted">${b && b.dur ? mmss(b.dur) : ''}</span>${b && b.url ? `<audio controls src="${b.url}"></audio>` : ''}${st}</div>`; }).join('')}</div>`;
 }
 function renderTest() {
@@ -1252,18 +1297,19 @@ function renderTest() {
   } else if (T.phase === 'ready' || T.phase === 'prep' || T.phase === 'rec') {
     const p = T.part;
     let content = '';
-    if (p === 1) content = cardHTML(c, { parts: [1] });
-    if (p === 2) content = cardHTML(c, { parts: [2] });
-    if (p === 3) content = cardHTML(c, { parts: [3] });
+    const steps = qItems(c, p).length > 0;
+    if (steps) content = `<div class="sc"><div class="hd">SPEAKING CARD ${c.no} · Part ${p}<small>${esc(c.unit)} · Khối ${c.grade}</small></div></div>`;
+    else content = cardHTML(c, { parts: [p] });
     let ctl = '';
     if (T.phase === 'ready') {
       ctl = p === 2
         ? `<p class="muted">Em có <b>30 giây</b> chuẩn bị. Hết giờ, app tự bắt đầu ghi âm, em nói khoảng <b>2 phút</b>.</p><button class="btn pk lg wide" data-act="prep">⏱ Bắt đầu 30 giây chuẩn bị</button>`
-        : `<p class="muted">${p === 1 ? 'Em giới thiệu bản thân rồi trả lời các câu hỏi trên thẻ' : 'Em nêu quan điểm và giải thích lí do, có ví dụ'}. Nói khoảng <b>${mmss(L[p].target)}</b>, tối đa ${mmss(L[p].max)}.</p><button class="btn pk lg wide" data-act="recStart">🎙️ Bắt đầu nói Part ${p}</button>`;
+        : `<p class="muted">${p === 1 ? 'Em giới thiệu bản thân rồi trả lời các câu hỏi trên thẻ' : 'Em nêu quan điểm và giải thích lí do, có ví dụ'}. Nói khoảng <b>${mmss(L[p].target)}</b>, tối đa ${mmss(L[p].max)}.</p>${steps ? `<div class="info" style="text-align:left">Part ${p} có <b>${qItems(c, p).length} câu</b>. App hiện <b>từng câu một</b>: em trả lời xong bấm <b>Câu tiếp theo</b>. Ghi âm chạy liền cả Part, điểm tính chung cho cả Part.</div>` : ''}<button class="btn pk lg wide" data-act="recStart">🎙️ Bắt đầu nói Part ${p}</button>`;
     } else if (T.phase === 'prep') {
       ctl = clockHTML('giây chuẩn bị') + `<button class="btn sec lg wide" data-act="recStart">Em sẵn sàng, nói ngay</button>`;
     } else {
-      ctl = clockHTML('') + `<div class="meter"><i id="lvl"></i></div><div class="muted small" style="margin-bottom:10px"><span class="recdot"></span>Đang ghi âm Part ${p}</div>
+      ctl = steps ? `<div id="qbox">${qBoxHTML()}</div>` + clockHTML('') + `<div class="meter"><i id="lvl"></i></div><div class="muted small"><span class="recdot"></span>Đang ghi âm Part ${p}</div>`
+        : clockHTML('') + `<div class="meter"><i id="lvl"></i></div><div class="muted small" style="margin-bottom:10px"><span class="recdot"></span>Đang ghi âm Part ${p}</div>
         <button class="btn lg wide" data-act="recStop">⏹ Kết thúc Part ${p}</button>`;
     }
     html += `<div class="card">${content}<div style="text-align:center;margin-top:14px">${ctl}</div></div>`;
@@ -1273,12 +1319,13 @@ function renderTest() {
       <button class="btn pk lg wide" data-act="submitTest" style="margin-top:8px">📤 Nộp bài</button></div>`;
   } else if (T.phase === 'done') {
     const r = T.result;
-    html += `<div class="card" style="text-align:center"><div style="font-size:56px">🎉</div><h2>${T.timeUp ? 'Hết giờ – bài đã được nộp!' : 'Nộp bài thành công!'}</h2>
+    html += `<div class="card" style="text-align:center"><div style="font-size:56px">🎉</div><h2>${T.practice ? (T.timeUp ? 'Hết giờ – xong bài thi thử!' : 'Xong bài thi thử!') : T.timeUp ? 'Hết giờ – bài đã được nộp!' : 'Nộp bài thành công!'}</h2>
       ${!r ? `<p class="muted">🤖 Đang chấm bài của em, chờ khoảng 10 – 20 giây…</p>` : r.failed || r.total == null ? `<p class="muted">Giáo viên sẽ chấm và công bố điểm sau.</p>` : ''}</div>
-      ${r && !r.failed && r.total != null ? resultHTML(r) : ''}
-      <div style="text-align:center"><button class="btn sec lg" data-act="finishTest">Về trang chủ</button></div>`;
+      ${r && !r.failed && r.total != null ? resultHTML(r, T.practice ? 'Điểm thi thử của em' : '') : ''}
+      ${T.practice ? `<div class="card"><h3 style="margin-top:0">🎧 Nghe lại bài nói của em</h3>${upRowsHTML()}</div>` : ''}
+      <div class="row" style="justify-content:center">${T.practice ? '<button class="btn pk lg" data-act="practiceAgain">🔁 Thi thử lần nữa</button>' : ''}<button class="btn sec lg" data-act="finishTest">Về trang chủ</button></div>`;
   }
-  $('#app').innerHTML = topbar() + `<div class="wrap">${cdownHTML()}<div class="stage">${html}</div></div>`;
+  $('#app').innerHTML = topbar() + `<div class="wrap">${cdownHTML()}<div class="stage">${T.practice ? '<div class="practbar">🧪 THI THỬ · không lưu, không tính điểm thật</div>' : ''}${html}</div></div>`;
   if (T.phase === 'draw' && T.deadline) { const res = $('#drawRes'); if (res && !res.innerHTML && T.card) res.innerHTML = `<h3 style="margin-top:6px">Thẻ số ${T.att.card} – ${esc(T.card.unit)}</h3><button class="btn pk lg" data-act="toPart1">Vào Part 1 ▶</button>`; }
   if (T.phase === 'prep') runPrep();
   if (T.phase === 'rec') runRec();
@@ -1286,7 +1333,7 @@ function renderTest() {
 async function pick(el) {
   if (T.picking) return; T.picking = true;
   await guard(async () => {
-    const a = await call('drawCard', {});
+    const a = await tcall('drawCard', {});
     T.att = a; T.card = cardOfAtt(a); setDeadline(a); startCountdown();
     const i = Number(el.dataset.i);
     $('#fr' + i).innerHTML = `<div>THẺ<div style="font-size:34px">${a.card}</div>${esc(T.card.unit.split(':')[0])}</div>`;
@@ -1326,6 +1373,7 @@ async function stopRec(force) {
   const p = T.part;
   T.blobs[p] = { blob, mime: blob.type || 'audio/webm', dur: Math.round(secs), url: URL.createObjectURL(blob), status: 'up' };
   uploadPart(p);
+  T.q = 0;
   if (p < 3) { T.part = p + 1; T.phase = 'ready'; } else { T.phase = 'review'; }
   renderTest();
 }
@@ -1335,8 +1383,7 @@ async function uploadPart(p) {
   let lastErr;
   for (let k = 0; k < 3; k++) {
     try {
-      const b64 = await blobToB64(b.blob);
-      await call('uploadPart', { attemptId: T.att.id, part: p, b64, mime: b.mime, dur: b.dur });
+      if (T.practice) await tcall('uploadPart', { part: p }); else await call('uploadPart', { attemptId: T.att.id, part: p, b64: await blobToB64(b.blob), mime: b.mime, dur: b.dur });
       b.status = 'ok'; refreshUps(); return true;
     } catch (e) {
       lastErr = e;
@@ -1360,7 +1407,7 @@ async function submitTest() {
     return toast('Chưa lưu được ' + bad.map(i => 'Part ' + i).join(', ') + '. Kiểm tra mạng rồi bấm "Thử lại".', 'err');
   }
   try {
-    const sa = await call('submit', { attemptId: T.att.id });
+    const sa = await tcall('submit', { attemptId: T.att.id });
     T.phase = 'done'; T.result = null; renderTest();
     runSelfGrade(Object.assign({}, T.att, sa), 'done');
   } catch (e) {
@@ -1858,14 +1905,14 @@ async function studentSelfGrade(a) {
     } catch (e) { console.warn('selfgrade decode', p, e); }
   }));
   const res = scoreFromStats(st, a.grade);
-  return await call('selfGrade', { attemptId: a.id, scores: res.scores, comment: res.comment });
+  return await tcall('selfGrade', { attemptId: a.id, scores: res.scores, comment: res.comment });
 }
 const SG = { busy: false, tried: {} };
 async function runSelfGrade(a, where) {
   if (SG.busy || SG.tried[a.id]) return; SG.busy = true; SG.tried[a.id] = 1;
   try {
     const r = await studentSelfGrade(a);
-    if (S.user && S.user.role === 'student') S.user.attempt = r;
+    if (S.user && S.user.role === 'student' && !T.practice) S.user.attempt = r;
     T.result = r;
   } catch (e) { console.warn('selfgrade', e); T.result = { failed: true }; }
   SG.busy = false;
@@ -2243,6 +2290,9 @@ const ACTS = {
   refreshMe: () => guard(async () => { await refreshMe(); render(); }),
   micTest: () => micTest(),
   startTest: () => startTest(),
+  practice: () => startPractice(),
+  nextQ: () => { const n = qItems(T.card, T.part).length; if (T.phase !== 'rec' || (T.q || 0) >= n - 1) return; T.q = (T.q || 0) + 1; const b = $('#qbox'); if (b) b.innerHTML = qBoxHTML(); },
+  practiceAgain: () => { stopTest(true); startPractice(); },
   pick: el => pick(el),
   toPart1: () => { T.part = 1; T.phase = 'ready'; renderTest(); },
   prep: () => { T.phase = 'prep'; renderTest(); },
