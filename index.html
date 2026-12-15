@@ -176,6 +176,7 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .qstep .qq{font-size:clamp(19px,4.6vw,24px);font-weight:700;line-height:1.35;margin-top:8px;color:#0b1b45}
 .qdots{display:flex;gap:6px;justify-content:center;margin-top:6px}.qdots i{width:10px;height:10px;border-radius:50%;background:#d5def0}.qdots i.ok{background:#22c55e}.qdots i.on{background:var(--p);transform:scale(1.25)}
 .tips{background:#f0fdf4;border:1.5px solid #bbf7d0;border-radius:12px;padding:10px 14px;margin:12px 0;text-align:left}.tips summary{cursor:pointer;font-weight:700;color:#166534}.tips ul{margin:8px 0 0;padding-left:20px}.tips li{margin:4px 0}
+.duprow td{background:#fee2e2!important;color:#991b1b}.duprow td.mono{color:#b91c1c;font-weight:800}.dupnote{font-size:12.5px;color:#b91c1c;font-weight:600;margin-top:2px}.dupb{background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;font-weight:800;margin-right:6px}
 .practbar{text-align:center;font-weight:800;color:#92400e;background:#fef3c7;border:2px dashed #f59e0b;border-radius:12px;padding:8px 12px;margin:0 0 12px;letter-spacing:.02em}
 .cdown{position:sticky;top:calc(64px + env(safe-area-inset-top));z-index:18;display:flex;align-items:center;justify-content:center;gap:10px;margin:0 auto 12px;max-width:640px;background:#0b2a7a;color:#fff;border-radius:14px;padding:8px 14px;box-shadow:0 6px 18px rgba(15,40,110,.25);border:2px solid var(--y)}
 .cdown b{font-size:28px;font-variant-numeric:tabular-nums;letter-spacing:.02em}
@@ -1511,7 +1512,8 @@ function classOptions(sel, withEmpty) {
   const cl = (S.ov && S.ov.classes) || [];
   return (withEmpty ? `<option value="">— Chọn lớp —</option>` : '') + cl.map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)} (khối ${c.grade})</option>`).join('');
 }
-async function loadClass(id) { S.cls = await call('classDetail', { classId: id }); return S.cls; }
+async function loadClass(id) { const [c] = await Promise.all([call('classDetail', { classId: id }), refreshDup()]); S.cls = c; return S.cls; }
+async function refreshDup() { try { const r = dupReport(await call('allStudents', {})); S.dup = { flags: r._flags, cls: {} }; Object.keys(r).forEach(c => { const x = r[c]; S.dup.cls[c] = x.un.length + x.name.length + x.mis.length; }); } catch (e) { } }
 
 /* ---- lớp & học sinh ---- */
 function viewClasses() {
@@ -1520,9 +1522,9 @@ function viewClasses() {
   const cl = S.ov.classes;
   return `<div class="hero slim"><img src="${IMG_BANNER}" alt="Trường THPT Ba Chúc"></div>
   <div class="row" style="margin-bottom:14px"><h2 class="grow" style="margin:0">Lớp học</h2>
-    <button class="btn sec" data-act="importAcc">📤 Tải lên file tài khoản</button><button class="btn sec" data-act="exportAllAcc">📥 Tải tất cả tài khoản</button><button class="btn pk" data-act="newClass">＋ Thêm lớp</button></div>
+    <button class="btn sec" data-act="importAcc">📤 Tải lên file tài khoản</button><button class="btn sec" data-act="dupCheck">🔍 Kiểm tra trùng</button><button class="btn sec" data-act="exportAllAcc">📥 Tải tất cả tài khoản</button><button class="btn pk" data-act="newClass">＋ Thêm lớp</button></div>
   ${cl.length ? `<div class="grid">${cl.map(c => `<div class="card" style="margin:0;cursor:pointer" data-act="openClass" data-id="${c.id}">
-    <div class="row"><h3 class="grow" style="margin:0;font-size:20px">${esc(c.name)}</h3>${gradeBadge(c.grade)}</div>
+    <div class="row"><h3 class="grow" style="margin:0;font-size:20px">${esc(c.name)}</h3>${S.dup && S.dup.cls[c.name] ? `<span class="badge dupb">⚠ ${S.dup.cls[c.name]} lỗi trùng</span>` : ''}${gradeBadge(c.grade)}</div>
     <div class="kpi"><span>Học sinh <b>${c.students}</b></span><span>Chờ chấm <b>${c.submitted}</b></span><span>Đã chấm <b>${c.graded}</b></span>${c.doing ? `<span>Đang thi <b>${c.doing}</b></span>` : ''}</div>
     </div>`).join('')}</div>` : `<div class="card empty"><div style="font-size:42px">🏫</div><p>Chưa có lớp nào. Bấm <b>＋ Thêm lớp</b> rồi dán danh sách học sinh,<br>hoặc <b>📤 Tải lên file tài khoản</b> (Excel) để tạo nhiều lớp cùng lúc.</p><button class="btn ghost" data-act="tplAcc">📄 Tải file mẫu</button></div>`}`;
 }
@@ -1535,11 +1537,12 @@ function viewClassDetail() {
     <h2 class="grow" style="margin:0">Lớp ${esc(cls.name)} ${gradeBadge(cls.grade)}</h2>
     <div class="menu"><button class="btn ghost sm" data-act="menu">⋯ Lớp</button><div class="dd hide">
       <button data-act="editClass">✏️ Đổi tên / khối</button><button data-act="exportAcc">📥 Tải file tài khoản lớp</button><button data-act="printClassAcc">🖨 In phiếu tài khoản</button><button data-act="resetClassPw">🔑 Cấp lại mật khẩu cả lớp</button><button data-act="delClass" style="color:var(--bad)">🗑 Xoá lớp</button></div></div></div>
+  ${S.dup && students.some(s => S.dup.flags[s.id]) ? `<div class="warnbox" style="background:#fee2e2;border-color:#ef4444;color:#7f1d1d">⚠️ Lớp có <b>${students.filter(s => S.dup.flags[s.id]).length} học sinh</b> bị trùng tên đăng nhập / trùng học sinh / lệch lớp (dòng màu đỏ). Thầy cô bấm <b>⋯</b> ở dòng đó để sửa tên đăng nhập, chuyển lớp hoặc xoá tài khoản thừa.</div>` : ''}
   <div class="card"><div class="row"><div class="kpi grow"><span>Sĩ số <b>${students.length}</b></span><span>Chưa thi <b>${cnt('st-none')}</b></span><span>Chờ chấm <b>${cnt('st-submitted')}</b></span><span>Đã chấm <b>${cnt('st-graded') + cnt('st-pub')}</b></span></div>
     <button class="btn ghost" data-act="togglePw">${S.showPw ? '🙈 Ẩn mật khẩu' : '👁 Hiện mật khẩu'}</button><button class="btn pk" data-act="addStudents">＋ Thêm học sinh</button></div></div>
   ${nSel ? `<div class="selbar row"><b class="grow">Đã chọn ${nSel} học sinh</b><button class="btn sm sec" data-act="selReset">🔑 Cấp lại MK</button><button class="btn sm bad" data-act="selDelete">🗑 Xoá tài khoản</button><button class="btn sm ghost" data-act="selNone">Bỏ chọn</button></div>` : ''}
   ${students.length ? `<div class="card" style="padding:0"><div class="tscroll" style="border:0"><table class="t"><thead><tr><th><input type="checkbox" class="chk" id="selAll" ${nSel === students.length ? 'checked' : ''} aria-label="Chọn tất cả"></th><th class="num">STT</th><th>Họ tên</th><th>Tên đăng nhập</th><th>Mật khẩu</th><th>Trạng thái</th><th class="num">Điểm</th><th></th></tr></thead><tbody>
-    ${students.map(s => { const [lb, cl] = statusOf(s.attempt); return `<tr><td><input type="checkbox" class="chk" data-sel="${s.id}" ${sel[s.id] ? 'checked' : ''}></td><td class="num">${s.stt}</td><td><b>${esc(s.name)}</b></td><td class="mono">${esc(s.username)}</td>
+    ${students.map(s => { const [lb, cl] = statusOf(s.attempt); const df = S.dup && S.dup.flags[s.id]; return `<tr class="${df ? 'duprow' : ''}"><td><input type="checkbox" class="chk" data-sel="${s.id}" ${sel[s.id] ? 'checked' : ''}></td><td class="num">${s.stt}</td><td><b>${esc(s.name)}</b>${df ? `<div class="dupnote">⚠ ${df.map(esc).join('<br>⚠ ')}</div>` : ''}</td><td class="mono">${esc(s.username)}</td>
       <td class="mono">${S.showPw ? (s.pw ? esc(s.pw) : '<span class="muted small">cấp lại MK để xem</span>') : '••••••'}</td>
       <td><span class="badge ${cl}">${lb}</span>${s.attempt && s.attempt.mode === 'live' ? ' <span class="small muted">trực tiếp</span>' : ''}</td><td class="num"><b>${s.attempt && s.attempt.total != null ? vn(s.attempt.total) : ''}</b></td>
       <td style="text-align:right;white-space:nowrap">${s.attempt && s.attempt.status !== 'doing' ? `<button class="btn sm sec" data-act="gradeFromClass" data-id="${s.id}">${s.attempt.status === 'graded' ? 'Xem' : 'Chấm'}</button>` : ''}
@@ -1565,7 +1568,7 @@ function classForm(c) {
   });
 }
 async function loadOverview_() {
-  S.ov = await call('overview', {});
+  const [ov] = await Promise.all([call('overview', {}), refreshDup()]); S.ov = ov;
   if (!S.content && (LOCAL || (Number(S.ov.version) || 1) >= 2)) { try { S.content = await call('content', {}); } catch (e) { } }
   if (S.ov.classes.some(c => c.submitted > 0)) setTimeout(autoGradeAll, 300);
 }
@@ -2417,6 +2420,9 @@ const ACTS = {
   printClassAcc: () => { const { cls, students } = S.cls; printSlips(cls.name, students.map(s => ({ stt: s.stt, name: s.name, username: s.username, password: s.pw || '(cấp lại MK)' }))); },
   importAcc: () => importAcc(),
   tplAcc: () => downloadBlob(makeXlsx([{ name: 'Tài khoản', rows: [ACC_HEAD, [1, 'Nguyễn Văn An', '10A1', 10, '', ''], [2, 'Trần Thị Bình', '10A1', 10, '', ''], [1, 'Lê Minh Châu', '11B2', 11, 'chau.le', '123456']], widths: [6, 30, 10, 7, 18, 12] }]), 'Mau_TaiKhoan_HocSinh.xlsx'),
+  dupCheck: () => guard(dupCheck),
+  dupCopy: el => copy(dupMsg(el.dataset.c, window._dup[el.dataset.c])),
+  dupCopyAll: () => copy(Object.keys(window._dup).sort((a, b) => a.localeCompare(b, 'vi', { numeric: true })).map(c => dupMsg(c, window._dup[c])).join('\n\n')),
   exportAllAcc: () => guard(async () => { const list = await call('allStudents', {}); if (!list.length) return toast('Chưa có học sinh nào.', 'err'); downloadBlob(makeXlsx([accSheet('Tài khoản', list)]), 'TaiKhoan_TatCaLop.xlsx'); }),
   teacherForm: el => teacherForm(el.dataset.id ? (S.teachers || []).find(t => t.id === el.dataset.id) : null),
   delTeacher: el => { const t = (S.teachers || []).find(x => x.id === el.dataset.id); if (!t || !confirm('Xoá tài khoản giáo viên ' + t.name + ' (' + t.username + ')?')) return;
@@ -2477,6 +2483,42 @@ const ACTS = {
   restore: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json'; i.onchange = async () => { try { const d = JSON.parse(await i.files[0].text()); Store._load(d); toast('Đã khôi phục.', 'ok'); loadOverview(); } catch (e) { toast('File không hợp lệ.', 'err'); } }; i.click(); },
   wipe: () => { if (!confirm('Xoá toàn bộ dữ liệu chế độ thử trên máy này?')) return; localStorage.removeItem('spk_db'); localStorage.removeItem('spk_sess'); indexedDB.deleteDatabase('spk_audio'); location.reload(); }
 };
+/* ---- kiểm tra tài khoản trùng / lệch lớp (chỉ đọc, không sửa dữ liệu) ---- */
+function dupReport(list) {
+  const nk = x => deaccent_(String(x || '')).toLowerCase().replace(/\s+/g, ' ').trim();
+  const byCls = {}; const add = (cls, kind, text) => { (byCls[cls] = byCls[cls] || { un: [], name: [], mis: [] })[kind].push(text); };
+  const who = s => `${s.name} (STT ${s.stt}, lớp ${s.className}, TK ${s.username})`;
+  const flags = {}, flag = (s, t) => (flags[s.id] = flags[s.id] || []).push(t);
+  const g = {}; list.forEach(s => { const k = String(s.username || '').toLowerCase().replace(/\s+/g, ''); (g[k] = g[k] || []).push(s); });
+  Object.keys(g).forEach(k => { if (g[k].length > 1) { const t = 'Tên đăng nhập "' + k + '" dùng chung cho: ' + g[k].map(who).join('; '); [...new Set(g[k].map(s => s.className))].forEach(c => add(c, 'un', t)); g[k].forEach(s => flag(s, 'Trùng tên đăng nhập với ' + g[k].filter(x => x !== s).map(x => x.name + ' (' + x.className + ')').join(', '))); } });
+  const n = {}; list.forEach(s => { const k = s.className + '|' + nk(s.name); (n[k] = n[k] || []).push(s); });
+  Object.keys(n).forEach(k => { if (n[k].length > 1) add(n[k][0].className, 'name', 'Họ tên "' + n[k][0].name + '" có ' + n[k].length + ' tài khoản: ' + n[k].map(s => s.username + ' (STT ' + s.stt + ')').join(', ')); if (n[k].length > 1) n[k].forEach(s => flag(s, 'Trùng học sinh: cùng họ tên với ' + n[k].filter(x => x !== s).map(x => x.username).join(', '))); });
+  list.forEach(s => { const m = String(s.username || '').match(/^([a-z0-9]+)_\d+[a-z]?$/i); if (m && slug_(s.className) && m[1].toLowerCase() !== slug_(s.className)) add(s.className, 'mis', who(s) + ': tên đăng nhập là của lớp ' + m[1].toUpperCase() + ' nhưng đang nằm trong lớp ' + s.className), flag(s, 'Lệch lớp: tên đăng nhập của lớp ' + m[1].toUpperCase()); });
+  Object.defineProperty(byCls, '_flags', { value: flags, enumerable: false });
+  return byCls;
+}
+function dupMsg(cls, r) {
+  const L = [`Gửi thầy/cô phụ trách lớp ${cls}: danh sách thi Speaking của lớp có chỗ cần điều chỉnh:`];
+  let i = 1;
+  r.un.forEach(t => L.push((i++) + '. Trùng tên đăng nhập – ' + t + '.'));
+  r.name.forEach(t => L.push((i++) + '. Trùng học sinh – ' + t + '. Nếu là cùng một em, xoá bớt tài khoản thừa.'));
+  r.mis.forEach(t => L.push((i++) + '. Lệch lớp – ' + t + '.'));
+  L.push('Thầy/cô vào webapp → Lớp & học sinh → mở lớp ' + cls + ' → bấm ⋯ ở dòng học sinh để sửa hoặc xoá. Cảm ơn thầy/cô!');
+  return L.join('\n');
+}
+async function dupCheck() {
+  const list = await call('allStudents', {});
+  const rep = dupReport(list), cls = Object.keys(rep).sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+  window._dup = rep;
+  const body = !cls.length ? `<div class="info">✅ Đã kiểm tra ${list.length} học sinh: <b>không có</b> tên đăng nhập trùng, học sinh trùng hay lệch lớp.</div>`
+    : `<p class="muted small">Đã kiểm tra ${list.length} học sinh. Có <b>${cls.length} lớp</b> cần điều chỉnh. Bấm <b>📋 Chép tin nhắn</b> rồi dán gửi giáo viên phụ trách lớp đó (Zalo, email…). App không tự sửa, không tự gửi.</p>
+      ${cls.map(c => { const r = rep[c]; return `<div class="card" style="margin:10px 0;padding:12px"><div class="row"><h3 class="grow" style="margin:0">Lớp ${esc(c)}</h3>
+        <span class="small muted">${r.un.length ? r.un.length + ' trùng TK · ' : ''}${r.name.length ? r.name.length + ' trùng HS · ' : ''}${r.mis.length ? r.mis.length + ' lệch lớp' : ''}</span>
+        <button class="btn sm pk" data-act="dupCopy" data-c="${esc(c)}">📋 Chép tin nhắn</button></div>
+        <pre class="small" style="white-space:pre-wrap;margin:8px 0 0;font-family:inherit">${esc(dupMsg(c, r))}</pre></div>`; }).join('')}
+      <div class="row" style="justify-content:flex-end"><button class="btn sec" data-act="dupCopyAll">📋 Chép tất cả</button></div>`;
+  openModal(`<h3>🔍 Kiểm tra tài khoản trùng</h3>${body}<div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn sec" data-act="closeModal">Đóng</button></div>`, null, true);
+}
 function copy(t) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Đã sao chép.', 'ok')).catch(() => { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); toast('Đã sao chép.', 'ok'); }); }
 async function syncClassForTab() {
   const id = S.tab === 'grade' ? S.gClass : S.tab === 'live' ? S.lClass : S.tab === 'results' ? S.rClass : null;
