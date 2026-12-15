@@ -175,6 +175,7 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .qstep .qn{font-weight:800;color:var(--p);font-size:14px;letter-spacing:.04em}
 .qstep .qq{font-size:clamp(19px,4.6vw,24px);font-weight:700;line-height:1.35;margin-top:8px;color:#0b1b45}
 .qdots{display:flex;gap:6px;justify-content:center;margin-top:6px}.qdots i{width:10px;height:10px;border-radius:50%;background:#d5def0}.qdots i.ok{background:#22c55e}.qdots i.on{background:var(--p);transform:scale(1.25)}
+.tips{background:#f0fdf4;border:1.5px solid #bbf7d0;border-radius:12px;padding:10px 14px;margin:12px 0;text-align:left}.tips summary{cursor:pointer;font-weight:700;color:#166534}.tips ul{margin:8px 0 0;padding-left:20px}.tips li{margin:4px 0}
 .practbar{text-align:center;font-weight:800;color:#92400e;background:#fef3c7;border:2px dashed #f59e0b;border-radius:12px;padding:8px 12px;margin:0 0 12px;letter-spacing:.02em}
 .cdown{position:sticky;top:calc(64px + env(safe-area-inset-top));z-index:18;display:flex;align-items:center;justify-content:center;gap:10px;margin:0 auto 12px;max-width:640px;background:#0b2a7a;color:#fff;border-radius:14px;padding:8px 14px;box-shadow:0 6px 18px rgba(15,40,110,.25);border:2px solid var(--y)}
 .cdown b{font-size:28px;font-variant-numeric:tabular-nums;letter-spacing:.02em}
@@ -1029,6 +1030,7 @@ function renderLogin() {
     <h2 style="text-align:center;margin-bottom:2px">🎤 ${esc(APP_NAME)}</h2>
     <p class="muted" style="text-align:center;margin:0 0 14px">${esc(SCHOOL)}</p>
     ${LOCAL ? `<div class="banner"><b>Chế độ thử</b>: dữ liệu chỉ lưu trên máy này. Giáo viên đăng nhập <b>admin</b> / <b>123456</b>.</div>` : ''}
+    ${inAppWarn()}
     <label class="f" for="un">Tên đăng nhập</label>
     <input class="in" id="un" name="spk_user" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="vd: 10a1_01" value="" required>
     <label class="f" for="pw">Mật khẩu</label>
@@ -1096,7 +1098,7 @@ function renderStudentHome() {
         <div class="uprow"><b style="color:var(--p)">Part 3</b><span>${u.grade == 12 ? 'Trả lời câu hỏi mở rộng · 1,5 – 2 phút' : 'Nêu quan điểm và giải thích · 1 – 1,5 phút'}</span></div>
       </div>
       <div class="info">⏱ Thời gian làm bài <b>5 phút</b>, tính từ lúc bốc thăm (gồm cả 30 giây chuẩn bị); hết giờ app tự nộp bài. Mỗi tài khoản chỉ được thi <b>1 lần</b>, mỗi phần chỉ ghi âm <b>một lần</b>. Em nên ngồi chỗ yên tĩnh, đeo tai nghe có micro nếu có, và <b>kiểm tra micro</b> trước khi bốc thăm.<br>🧪 Muốn luyện trước, em bấm <b>Thi thử</b>: làm y như thi thật, có điểm ngay, thi bao nhiêu lần cũng được, <b>không tính điểm và không mất lượt thi thật</b>.</div>
-      <div class="row"><button class="btn sec lg" data-act="micTest">🎧 Kiểm tra micro</button><button class="btn sec lg" data-act="practice">🧪 Thi thử</button><button class="btn pk lg grow" data-act="startTest">🎴 Bốc thăm thẻ và thi thật</button></div></div>`;
+      ${TIPS_HTML}<div class="row"><button class="btn sec lg" data-act="micTest">🎧 Kiểm tra micro</button><button class="btn sec lg" data-act="practice">🧪 Thi thử</button><button class="btn pk lg grow" data-act="startTest">🎴 Bốc thăm thẻ và thi thật</button></div></div>`;
   } else if (a.status === 'doing') {
     const left = Math.max(0, (Date.parse(a.startedAt) + (Number(a.examSeconds) || EXAM_SEC) * 1000 - (a.serverNow ? Date.parse(a.serverNow) : Date.now())) / 1000);
     body = `<div class="card"><h2>Em đang làm dở bài thi</h2><p>⏱ Còn lại khoảng <b>${mmss(left)}</b>. Thẻ số <b>${a.card}</b>. Đã lưu: ${[1, 2, 3].filter(i => a.has[i - 1]).map(i => 'Part ' + i).join(', ') || 'chưa có phần nào'}.</p>
@@ -1115,7 +1117,7 @@ function renderStudentHome() {
   $('#app').innerHTML = topbar() + `<div class="wrap"><div class="stage">
     <div class="hero slim"><img src="${IMG_BANNER}" alt=""></div>
     <div class="row" style="margin-bottom:12px"><div class="grow"><h2 style="margin:0">Xin chào, ${esc(u.name)}!</h2><div class="muted small">Lớp ${esc(u.className)} · ${esc(u.username)}</div></div></div>
-    ${body}${pract}</div></div>`;
+    ${inAppWarn()}${body}${pract}</div></div>`;
 }
 
 /* ---------- ghi âm ---------- */
@@ -1127,14 +1129,87 @@ function pickMime() {
   return '';
 }
 async function getMic() {
+  let raw;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Trình duyệt này không hỗ trợ ghi âm. Em mở bằng Chrome (Android/máy tính) hoặc Safari (iPhone).');
   if (pickMime() === null) throw new Error('Trình duyệt này không hỗ trợ ghi âm. Em cập nhật trình duyệt hoặc mở bằng Chrome/Safari.');
   try {
-    return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    raw = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
   } catch (e) {
-    throw new Error('Chưa được dùng micro. Em bấm "Cho phép" khi trình duyệt hỏi, hoặc mở cài đặt trang web để bật quyền Micro rồi thử lại.');
+    try { raw = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    catch (e2) { throw new Error('Chưa được dùng micro. Em bấm "Cho phép" khi trình duyệt hỏi, hoặc mở cài đặt trang web để bật quyền Micro rồi thử lại.'); }
   }
+  return cleanStream(raw);
 }
+/* Lọc tạp âm: trình duyệt đã lọc ồn + khử vọng + tự cân âm lượng; thêm lọc bỏ tiếng ù trầm (quạt, xe, gió) dưới 90 Hz */
+function cleanStream(raw) {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return raw;
+    const ac = new AC(); if (!ac.createMediaStreamDestination) { ac.close(); return raw; }
+    if (ac.state === 'suspended') ac.resume();
+    const src = ac.createMediaStreamSource(raw);
+    const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 90; hp.Q.value = 0.707;
+    const hp2 = ac.createBiquadFilter(); hp2.type = 'highpass'; hp2.frequency.value = 90; hp2.Q.value = 0.707;
+    const dst = ac.createMediaStreamDestination();
+    src.connect(hp); hp.connect(hp2); hp2.connect(dst);
+    const out = dst.stream; out._raw = raw; out._ac = ac;
+    return out;
+  } catch (e) { return raw; }
+}
+/* chỉ dùng đường đã lọc khi bộ xử lí âm thanh đang chạy (iPhone đôi khi tạm dừng) */
+function recStream(s) { if (s && s._ac) { if (s._ac.state === 'suspended') s._ac.resume(); if (s._ac.state !== 'running') return s._raw; } return s; }
+function stopStream(s) {
+  if (!s) return;
+  s.getTracks().forEach(t => t.stop());
+  if (s._raw) s._raw.getTracks().forEach(t => t.stop());
+  if (s._ac) try { s._ac.close(); } catch (e) { }
+}
+document.addEventListener('click', () => { const s = T && T.stream; if (s && s._ac && s._ac.state === 'suspended') s._ac.resume(); }, true);
+/* đo độ ồn phòng 3 giây trước khi thi */
+function inAppBrowser() { return /Zalo|FBAN|FBAV|FB_IAB|Instagram|Line\/|Messenger/i.test(navigator.userAgent || ''); }
+function noiseLevel(stream, ms) {
+  return new Promise(ok => {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC(); if (ac.state === 'suspended') ac.resume();
+      const an = ac.createAnalyser(); an.fftSize = 2048; ac.createMediaStreamSource(stream._raw || stream).connect(an);
+      const buf = new Float32Array(an.fftSize), vals = []; const t0 = Date.now();
+      const iv = setInterval(() => {
+        an.getFloatTimeDomainData(buf); let sum = 0; for (const v of buf) sum += v * v;
+        const db = 20 * Math.log10(Math.sqrt(sum / buf.length) + 1e-9); vals.push(db);
+        const el = $('#nzm'); if (el) el.style.width = Math.max(0, Math.min(100, (db + 70) * 2)).toFixed(0) + '%';
+        if (Date.now() - t0 >= ms) { clearInterval(iv); try { ac.close(); } catch (e) { } vals.sort((a, b) => a - b); ok(vals.length ? vals[Math.floor(vals.length * 0.6)] : -99); }
+      }, 50);
+    } catch (e) { ok(null); }
+  });
+}
+const NOISE_LOUD = -38, NOISE_SOME = -48;
+function noiseCheck(stream) {
+  if (localStorage.getItem('spk_test_nonoise') === '1') return Promise.resolve(true);
+  return new Promise(done => {
+    let fin = false; const end = v => { if (fin) return; fin = true; closeModal(); done(v); };
+    const run = async () => {
+      $('#nzb').innerHTML = ''; $('#nzr').innerHTML = '<p class="muted">🤫 Em <b>giữ im lặng 3 giây</b> để app đo tiếng ồn xung quanh…</p>';
+      const db = await noiseLevel(stream, 3000);
+      if (fin || !$('#nzr')) return;
+      if (db == null || db < NOISE_SOME) { $('#nzr').innerHTML = '<p style="color:var(--ok,#16a34a);font-weight:700">✅ Phòng đủ yên tĩnh. Bắt đầu nhé!</p>'; setTimeout(() => end(true), 900); return; }
+      const loud = db >= NOISE_LOUD;
+      $('#nzr').innerHTML = loud
+        ? '<p style="color:#b91c1c;font-weight:800">⚠️ Phòng quá ồn, em hãy đổi chỗ yên tĩnh hơn.</p><p class="small muted">Tắt quạt, ti vi, đóng cửa sổ, đeo tai nghe có micro rồi bấm Đo lại.</p>'
+        : '<p style="color:#b45309;font-weight:700">⚠️ Xung quanh hơi ồn.</p><p class="small muted">Nên tắt quạt, ti vi, đóng cửa và để micro gần miệng.</p>';
+      $('#nzb').innerHTML = `<button class="btn pk" id="nzag">🔁 Đo lại</button><button class="btn ${loud ? 'ghost' : 'sec'}" id="nzgo">${loud ? 'Vẫn bắt đầu' : 'Bắt đầu'}</button>`;
+      $('#nzag').onclick = run; $('#nzgo').onclick = () => end(true);
+    };
+    openModal(`<h3>🎧 Kiểm tra tiếng ồn</h3><div class="meter" style="max-width:none"><i id="nzm"></i></div><div id="nzr" style="margin-top:10px"></div>
+      <div class="row" id="nzb" style="justify-content:flex-end"></div>`, () => end(false));
+    run();
+  });
+}
+const TIPS_HTML = `<details class="tips"><summary>💡 Mẹo để bài nói rõ, ít tạp âm</summary><ul>
+  <li>Ngồi phòng yên tĩnh, <b>tắt quạt, ti vi</b>, đóng cửa sổ.</li>
+  <li><b>Đeo tai nghe có micro</b> nếu có; để micro cách miệng khoảng 1 gang tay.</li>
+  <li>Mở bằng <b>Chrome</b> (Android, máy tính), <b>Safari</b> (iPhone) hoặc Edge. <b>Không mở trong Zalo, Facebook, Messenger</b>.</li>
+  <li>Tắt nhạc, video và các ứng dụng khác đang dùng micro.</li>
+  <li>Nói rõ, đủ to; nhìn thanh màu nhảy là micro đang nhận tiếng.</li></ul></details>`;
+function inAppWarn() { return inAppBrowser() ? `<div class="warnbox">⚠️ Em đang mở trong <b>Zalo/Facebook</b>, ghi âm dễ lỗi và nhiều tạp âm. Em bấm <b>⋯</b> (góc trên) → <b>Mở bằng trình duyệt</b> (Chrome/Safari) rồi đăng nhập lại.</div>` : ''; }
 function startMeter(stream, sel) {
   try {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
@@ -1170,11 +1245,11 @@ async function micTest() {
   try { stream = await getMic(); } catch (e) { return toast(e.message, 'err'); }
   openModal(`<h3>🎧 Kiểm tra micro</h3><p class="muted">Em nói thử: <i>"Hello, my name is …"</i> Thanh màu sẽ nhảy khi micro nhận tiếng.</p>
     <div class="meter" style="max-width:none"><i id="mtm"></i></div>
-    <div id="mtb" class="row"><button class="btn pk" id="mtr">⏺ Ghi thử 5 giây</button></div><div id="mta" style="margin-top:12px"></div>
-    <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn sec" data-act="closeModal">Đóng</button></div>`, () => { m && m.stop(); stream.getTracks().forEach(t => t.stop()); });
-  const m = startMeter(stream, '#mtm');
+    <div id="mtb" class="row"><button class="btn pk" id="mtr">⏺ Ghi thử 5 giây</button></div><div id="mta" style="margin-top:12px"></div>${TIPS_HTML.replace('<details class="tips">', '<details class="tips" open>')}
+    <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn sec" data-act="closeModal">Đóng</button></div>`, () => { m && m.stop(); stopStream(stream); });
+  const m = startMeter(stream._raw || stream, '#mtm');
   $('#mtr').onclick = async () => {
-    $('#mtr').disabled = true; const rec = recordFor(stream); let left = 5;
+    $('#mtr').disabled = true; const rec = recordFor(recStream(stream)); let left = 5;
     const iv = setInterval(() => { left--; if ($('#mtr')) $('#mtr').innerHTML = `<span class="recdot"></span>Đang ghi… ${left}s`; }, 1000);
     $('#mtr').innerHTML = `<span class="recdot"></span>Đang ghi… 5s`;
     await sleep(5000); clearInterval(iv); const blob = await rec.stop();
@@ -1206,6 +1281,7 @@ async function tcall(action, payload) {
 async function startPractice() {
   let stream;
   try { stream = await getMic(); } catch (e) { return toast(e.message, 'err'); }
+  if (!(await noiseCheck(stream))) { stopStream(stream); return; }
   Object.assign(T, { on: true, practice: true, q: 0, stream, grade: S.user.grade, att: null, card: null, part: 1, phase: 'draw', blobs: {}, rec: null, meter: null, iv: null, deadline: null, timeUp: false, result: null });
   try { if (navigator.wakeLock) T.wake = await navigator.wakeLock.request('screen'); } catch (e) { }
   renderTest();
@@ -1222,12 +1298,13 @@ async function startTest() {
       const miss = [1, 2, 3].find(i => !a.has[i - 1]);
       if (miss) { T.part = miss; T.phase = 'ready'; } else { T.phase = 'review'; }
       [1, 2, 3].forEach(i => { if (a.has[i - 1]) T.blobs[i] = { status: 'ok', dur: (a.dur || {})[i] || 0 }; });
-    } else if (a) { stream.getTracks().forEach(t => t.stop()); T.on = false; return render(); }
+    } else if (a) { stopStream(stream); T.on = false; return render(); }
+    else if (!(await noiseCheck(stream))) { T.on = false; return; }
     try { if (navigator.wakeLock) T.wake = await navigator.wakeLock.request('screen'); } catch (e) { }
     renderTest();
     if (T.deadline && remainSec() <= 0) timeUp();
   });
-  if (!T.on) stream.getTracks().forEach(t => t.stop());
+  if (!T.on) stopStream(stream);
 }
 function setDeadline(a) {
   const now = a.serverNow ? Date.parse(a.serverNow) : Date.now();
@@ -1263,7 +1340,7 @@ function stopTest(full) {
   if (T.rec) { try { T.rec.r.stop(); } catch (e) { } T.rec = null; }
   if (T.meter) T.meter.stop(), T.meter = null;
   if (full) {
-    if (T.stream) T.stream.getTracks().forEach(t => t.stop());
+    if (T.stream) stopStream(T.stream);
     try { T.wake && T.wake.release(); } catch (e) { }
     T.on = false; T.stream = null; if (T.giv) clearInterval(T.giv); T.giv = null; T.deadline = null; T.timeUp = false;
   }
@@ -1351,8 +1428,8 @@ function runPrep() {
 }
 function runRec() {
   const L = limits(T.grade)[T.part];
-  T.rec = recordFor(T.stream); T.t0 = Date.now();
-  T.meter = startMeter(T.stream, '#lvl');
+  T.rec = recordFor(recStream(T.stream)); T.t0 = Date.now();
+  T.meter = startMeter(T.stream._raw || T.stream, '#lvl');
   const tick = () => {
     const s = (Date.now() - T.t0) / 1000;
     if ($('#tm')) $('#tm').textContent = mmss(s);
