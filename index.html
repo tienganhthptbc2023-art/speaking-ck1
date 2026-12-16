@@ -178,6 +178,7 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .tips{background:#f0fdf4;border:1.5px solid #bbf7d0;border-radius:12px;padding:10px 14px;margin:12px 0;text-align:left}.tips summary{cursor:pointer;font-weight:700;color:#166534}.tips ul{margin:8px 0 0;padding-left:20px}.tips li{margin:4px 0}
 .duprow td{background:#fee2e2!important;color:#991b1b}.duprow td.mono{color:#b91c1c;font-weight:800}.dupnote{font-size:12.5px;color:#b91c1c;font-weight:600;margin-top:2px}.dupb{background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;font-weight:800;margin-right:6px}
 .clsgrid{display:flex;flex-wrap:wrap;gap:10px;max-height:300px;overflow:auto;border:1.5px solid #dbe4f5;border-radius:12px;padding:10px}.clsg{display:flex;flex-direction:column;gap:4px;min-width:120px}.clsck{display:flex;align-items:center;gap:6px;font-size:15px;cursor:pointer}
+.topics{display:grid;gap:10px}.topic-btn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:2px solid #c9d7f5;background:#fff;border-radius:14px;padding:12px 14px;cursor:pointer;font:inherit;color:inherit}.topic-btn:hover{border-color:var(--p);background:#f3f7ff}.topic-btn b{color:var(--p)}.topic-btn span{font-weight:700}.topic-btn small{color:var(--mu);font-size:13px}
 .practbar{text-align:center;font-weight:800;color:#92400e;background:#fef3c7;border:2px dashed #f59e0b;border-radius:12px;padding:8px 12px;margin:0 0 12px;letter-spacing:.02em}
 .cdown{position:sticky;top:calc(64px + env(safe-area-inset-top));z-index:18;display:flex;align-items:center;justify-content:center;gap:10px;margin:0 auto 12px;max-width:640px;background:#0b2a7a;color:#fff;border-radius:14px;padding:8px 14px;box-shadow:0 6px 18px rgba(15,40,110,.25);border:2px solid var(--y)}
 .cdown b{font-size:28px;font-variant-numeric:tabular-nums;letter-spacing:.02em}
@@ -1134,8 +1135,8 @@ function renderStudentHome() {
         <div class="uprow"><b style="color:var(--p)">Part 2</b><span>30 giây chuẩn bị, nói về chủ đề trên thẻ · khoảng 2 phút</span></div>
         <div class="uprow"><b style="color:var(--p)">Part 3</b><span>${u.grade == 12 ? 'Trả lời câu hỏi mở rộng · 1,5 – 2 phút' : 'Nêu quan điểm và giải thích · 1 – 1,5 phút'}</span></div>
       </div>
-      <div class="info">⏱ Thời gian làm bài <b>5 phút</b>, tính từ lúc bốc thăm (gồm cả 30 giây chuẩn bị); hết giờ app tự nộp bài. Mỗi tài khoản chỉ được thi <b>1 lần</b>, mỗi phần chỉ ghi âm <b>một lần</b>. Em nên ngồi chỗ yên tĩnh, đeo tai nghe có micro nếu có, và <b>kiểm tra micro</b> trước khi bốc thăm.<br>🧪 Muốn luyện trước, em bấm <b>Thi thử</b>: làm y như thi thật, có điểm ngay, thi bao nhiêu lần cũng được, <b>không tính điểm và không mất lượt thi thật</b>.</div>
-      ${TIPS_HTML}<div class="row"><button class="btn sec lg" data-act="micTest">🎧 Kiểm tra micro</button><button class="btn sec lg" data-act="practice">🧪 Thi thử</button><button class="btn pk lg grow" data-act="startTest">🎴 Bốc thăm thẻ và thi thật</button></div></div>`;
+      <div class="info">⏱ Thời gian làm bài <b>5 phút</b>, tính từ lúc bốc thăm (gồm cả 30 giây chuẩn bị); hết giờ app tự nộp bài. Mỗi tài khoản chỉ được thi <b>1 lần</b>, mỗi phần chỉ ghi âm <b>một lần</b>. Em nên ngồi chỗ yên tĩnh, đeo tai nghe có micro nếu có, và <b>kiểm tra micro</b> trước khi bốc thăm.<br>🧪 Muốn luyện trước, em bấm <b>Thi thử</b> (bốc thăm) hoặc <b>Tự chọn chủ đề</b>: làm y như thi thật, có điểm ngay, thi bao nhiêu lần cũng được, <b>không tính điểm và không mất lượt thi thật</b>.</div>
+      ${TIPS_HTML}<div class="row"><button class="btn sec lg" data-act="micTest">🎧 Kiểm tra micro</button><button class="btn sec lg" data-act="practice">🧪 Thi thử</button><button class="btn sec lg" data-act="practicePick">📚 Thi thử – tự chọn chủ đề</button><button class="btn pk lg grow" data-act="startTest">🎴 Bốc thăm thẻ và thi thật</button></div></div>`;
   } else if (a.status === 'doing') {
     const left = Math.max(0, (Date.parse(a.startedAt) + (Number(a.examSeconds) || EXAM_SEC) * 1000 - (a.serverNow ? Date.parse(a.serverNow) : Date.now())) / 1000);
     body = `<div class="card"><h2>Em đang làm dở bài thi</h2><p>⏱ Còn lại khoảng <b>${mmss(left)}</b>. Thẻ số <b>${a.card}</b>. Đã lưu: ${[1, 2, 3].filter(i => a.has[i - 1]).map(i => 'Part ' + i).join(', ') || 'chưa có phần nào'}.</p>
@@ -1150,7 +1151,7 @@ function renderStudentHome() {
       <p class="muted">Thẻ số ${a.card}${a.submittedAt ? ' · nộp lúc ' + fmtTime(a.submittedAt) : ''}.<br>Giáo viên sẽ chấm và công bố điểm sau.</p>
       <button class="btn sec" data-act="refreshMe">↻ Xem điểm</button></div>`;
   }
-  const pract = a && a.status !== 'doing' ? `<div class="card" style="text-align:center"><h3 style="margin-top:0">🧪 Thi thử</h3><p class="muted small" style="margin-top:0">Luyện tập không giới hạn số lần. Bài thi thử không lưu, không tính điểm thật.</p><button class="btn sec lg" data-act="practice">🧪 Thi thử</button></div>` : '';
+  const pract = a && a.status !== 'doing' ? `<div class="card" style="text-align:center"><h3 style="margin-top:0">🧪 Thi thử</h3><p class="muted small" style="margin-top:0">Luyện tập không giới hạn số lần. Bài thi thử không lưu, không tính điểm thật.</p><div class="row" style="justify-content:center"><button class="btn sec lg" data-act="practice">🧪 Thi thử (bốc thăm)</button><button class="btn sec lg" data-act="practicePick">📚 Tự chọn chủ đề</button></div></div>` : '';
   $('#app').innerHTML = topbar() + `<div class="wrap"><div class="stage">
     <div class="hero slim"><img src="${IMG_BANNER}" alt=""></div>
     <div class="row" style="margin-bottom:12px"><div class="grow"><h2 style="margin:0">Xin chào, ${esc(u.name)}!</h2><div class="muted small">Lớp ${esc(u.className)} · ${esc(u.username)}</div></div></div>
@@ -1302,7 +1303,7 @@ async function tcall(action, payload) {
   if (!T.practice) return call(action, payload);
   await sleep(150);
   if (action === 'drawCard') {
-    const cards = gradeCards(T.grade), k = Math.floor(Math.random() * cards.length), now = new Date().toISOString();
+    const cards = gradeCards(T.grade), k = payload && payload.k != null ? Number(payload.k) : Math.floor(Math.random() * cards.length), now = new Date().toISOString();
     T.pAtt = { id: 'practice-' + Date.now(), practice: true, grade: T.grade, card: k + 1, cardData: cards[k], status: 'doing', startedAt: now, serverNow: now,
       examSeconds: EXAM_SEC, has: [false, false, false], audio: ['', '', ''], dur: {} };
     return T.pAtt;
@@ -1315,11 +1316,11 @@ async function tcall(action, payload) {
   }
   throw new Error('Thi thử không hỗ trợ: ' + action);
 }
-async function startPractice() {
+async function startPractice(pickMode) {
   let stream;
   try { stream = await getMic(); } catch (e) { return toast(e.message, 'err'); }
   if (!(await noiseCheck(stream))) { stopStream(stream); return; }
-  Object.assign(T, { on: true, practice: true, q: 0, stream, grade: S.user.grade, att: null, card: null, part: 1, phase: 'draw', blobs: {}, rec: null, meter: null, iv: null, deadline: null, timeUp: false, result: null });
+  Object.assign(T, { on: true, practice: true, pickMode: !!pickMode, q: 0, stream, grade: S.user.grade, att: null, card: null, part: 1, phase: 'draw', blobs: {}, rec: null, meter: null, iv: null, deadline: null, timeUp: false, result: null });
   try { if (navigator.wakeLock) T.wake = await navigator.wakeLock.request('screen'); } catch (e) { }
   renderTest();
 }
@@ -1329,7 +1330,7 @@ async function startTest() {
   await guard(async () => {
     const me = await refreshMe();
     const a = me.attempt;
-    Object.assign(T, { on: true, practice: false, q: 0, result: null, stream, grade: me.grade, att: null, card: null, part: 1, phase: 'draw', blobs: {}, rec: null, meter: null, iv: null, deadline: null, timeUp: false });
+    Object.assign(T, { on: true, practice: false, pickMode: false, q: 0, result: null, stream, grade: me.grade, att: null, card: null, part: 1, phase: 'draw', blobs: {}, rec: null, meter: null, iv: null, deadline: null, timeUp: false });
     if (a && a.status === 'doing') {
       T.att = a; T.card = cardOfAtt(a); setDeadline(a); startCountdown();
       const miss = [1, 2, 3].find(i => !a.has[i - 1]);
@@ -1405,7 +1406,10 @@ function renderTest() {
   stopTest(false);
   let html = stepsHTML();
   const c = T.card, L = limits(T.grade);
-  if (T.phase === 'draw') {
+  if (T.phase === 'draw' && T.practice && T.pickMode) {
+    html += `<div class="card"><h2 style="text-align:center">Chọn chủ đề thi thử</h2><p class="muted" style="text-align:center">Em chạm vào chủ đề muốn luyện. Đồng hồ 5 phút bắt đầu khi em chọn.</p>
+      <div class="topics">${gradeCards(T.grade).map((c, i) => `<button class="topic-btn" data-act="pickTopic" data-i="${i}"><b>Thẻ ${i + 1}</b><span>${esc(c.unit)}</span><small>${esc(c.p2 || '')}</small></button>`).join('')}</div><div style="text-align:center;margin-top:12px"><button class="btn ghost" data-act="finishTest">← Về trang chủ</button></div></div>`;
+  } else if (T.phase === 'draw') {
     html += `<div class="card" style="text-align:center"><h2>Bốc thăm thẻ</h2><p class="muted">Em chạm vào <b>một thẻ bất kì</b>.</p>
       <div class="deck">${[0, 1, 2, 3, 4].map(i => `<div class="fc" data-act="pick" data-i="${i}"><div class="bk">🎴</div><div class="fr" id="fr${i}"></div></div>`).join('')}</div><div id="drawRes"></div></div>`;
   } else if (T.phase === 'ready' || T.phase === 'prep' || T.phase === 'rec') {
@@ -2411,9 +2415,11 @@ const ACTS = {
   refreshMe: () => guard(async () => { await refreshMe(); render(); }),
   micTest: () => micTest(),
   startTest: () => startTest(),
-  practice: () => startPractice(),
+  practice: () => startPractice(false),
+  practicePick: () => startPractice(true),
+  pickTopic: el => guard(async () => { if (T.picking) return; T.picking = true; try { const a = await tcall('drawCard', { k: Number(el.dataset.i) }); T.att = a; T.card = cardOfAtt(a); setDeadline(a); startCountdown(); T.part = 1; T.phase = 'ready'; renderTest(); } finally { T.picking = false; } }),
   nextQ: () => { const n = qItems(T.card, T.part).length; if (T.phase !== 'rec' || (T.q || 0) >= n - 1) return; T.q = (T.q || 0) + 1; const b = $('#qbox'); if (b) b.innerHTML = qBoxHTML(); },
-  practiceAgain: () => { stopTest(true); startPractice(); },
+  practiceAgain: () => { const pm = T.pickMode; stopTest(true); startPractice(pm); },
   pick: el => pick(el),
   toPart1: () => { T.part = 1; T.phase = 'ready'; renderTest(); },
   prep: () => { T.phase = 'prep'; renderTest(); },
